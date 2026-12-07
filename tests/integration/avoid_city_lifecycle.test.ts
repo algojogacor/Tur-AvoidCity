@@ -128,7 +128,7 @@ describe('Avoid City full lifecycle: 24 -> 12 -> 6 Mini-Group -> SF -> 3rd Place
   const nameOf = (id: string): string => `T${String(teamIds.indexOf(id) + 1).padStart(2, '0')}`;
 
   beforeEach(async () => {
-    db = createClient({ url: 'file::memory:' + randomUUID() });
+    db = createClient({ url: ':memory:' });
     await runMigrations(db);
     const tournament = await createTournament(db, {
       name: 'Avoid City Tournament S1',
@@ -393,7 +393,7 @@ describe('Avoid City full lifecycle: 24 -> 12 -> 6 Mini-Group -> SF -> 3rd Place
   it('demands a Golden Goal (3-minute) decider for an identical 3-way mini-group tie, then accepts the !gg resolution', async () => {
     // 12-team bracket: every phase-1 slot is a BYE, so the 12 Besar starts
     // immediately with 6 matches and clean control over the mini-groups.
-    const db2 = createClient({ url: 'file::memory:' + randomUUID() });
+    const db2 = createClient({ url: ':memory:' });
     await runMigrations(db2);
     const tournament = await createTournament(db2, { name: 'Avoid City GG Test', format: 'AVOID_CITY' });
     const tid = tournament.id;

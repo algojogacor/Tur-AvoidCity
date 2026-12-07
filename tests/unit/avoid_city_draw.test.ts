@@ -16,7 +16,7 @@ describe('Avoid City 24 Besar Draw (AVOID_CITY format)', () => {
   let db: Client;
 
   beforeEach(async () => {
-    db = createClient({ url: 'file::memory:' + randomUUID() });
+    db = createClient({ url: ':memory:' });
     await runMigrations(db);
   });
 

@@ -168,7 +168,7 @@ describe('syncPesertaDir database sync (idempotent, history-safe)', () => {
   let pesertaDir: string;
 
   beforeEach(async () => {
-    db = createClient({ url: 'file::memory:' + randomUUID() });
+    db = createClient({ url: ':memory:' });
     await runMigrations(db);
     pesertaDir = path.join(tmpdir(), `peserta-${randomUUID()}`);
     mkdirSync(pesertaDir, { recursive: true });
@@ -346,5 +346,38 @@ describe('syncPesertaDir database sync (idempotent, history-safe)', () => {
     expect(result.teamsSynced).toBe(1);
     const teams = await db.execute('SELECT COUNT(*) AS c FROM teams');
     expect(Number((teams.rows[0] as Record<string, unknown>).c)).toBe(0);
+  });
+
+  it('syncs verified teams with pending/empty rosters and ignores README.md', async () => {
+    writePesertaFile('README.md', '# Daftar Peserta\n\nIni hanya indeks.\n');
+    writePesertaFile(
+      '01_pending_team.md',
+      `# 01. PENDING FC (Kontak/Tag: \`PND\`)
+
+* **Nomor Slot:** \`#01\`
+* **Nama Tim Resmi:** \`PENDING FC\` (Kontak/Tag: \`PND\`)
+* **Delegasi / PIC Tim:** \`PIC Pending\`
+* **Nomor WhatsApp:** \`+62 812-0000-0099\`
+* **WhatsApp LID:** \`100000000000099@lid\`
+* **Status Pembayaran HTM (Rp 12.000):** ✅ **LUNAS**
+
+| No | Role | Nama | Nickname In-Game | UID | Status |
+| :-: | :--- | :--- | :--- | :---: | :---: |
+| 1 | Inti 1 (Kapten) | | *(Belum diisi)* | - | ⏳ |
+| 2 | Inti 2 | | | | ⏳ |
+`
+    );
+
+    const result = await syncPesertaDir(db, pesertaDir);
+    expect(result.ok).toBe(true);
+    expect(result.teamsSynced).toBe(1);
+    expect(result.playersSynced).toBe(0);
+    expect(result.pendingRosterTeams).toEqual(['PENDING FC']);
+
+    const team = await db.execute('SELECT team_name, team_code, registration_status FROM teams');
+    expect(team.rows).toHaveLength(1);
+    expect(String(team.rows[0]!.team_name)).toBe('PENDING FC');
+    expect(String(team.rows[0]!.team_code)).toBe('PND');
+    expect(String(team.rows[0]!.registration_status)).toBe('VERIFIED');
   });
 });

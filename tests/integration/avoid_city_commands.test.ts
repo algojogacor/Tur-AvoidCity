@@ -13,7 +13,7 @@ describe('Avoid City WhatsApp commands (AVOID_CITY mode)', () => {
   const centralGroupJid = '120363000000000999@g.us';
 
   beforeEach(async () => {
-    db = createClient({ url: 'file::memory:' + randomUUID() });
+    db = createClient({ url: ':memory:' });
     await runMigrations(db);
   });
 

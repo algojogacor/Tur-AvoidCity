@@ -130,12 +130,22 @@ export function extractAddresses(value: string): string[] {
  * the bare team name and its code.
  */
 function splitTeamNameAndCode(value: string): { name: string; code: string | null } {
-  // Trailing parenthesized group, optionally containing backticks: (`CODE`).
-  const m = value.match(/^(.*?)\s*[(`]\s*`?([^`()]*)`?\s*[)`]\s*$/);
   const stripBackticks = (s: string) => s.replace(/^`+|`+$/g, '').trim();
-  if (m && m[2] && m[2].trim()) {
-    return { name: stripBackticks(m[1]!), code: stripBackticks(m[2]!) || null };
+  const cleanCode = (s: string) =>
+    stripBackticks(s).replace(/^(?:kontak\/tag|tag|kode)\s*:\s*/i, '').replace(/`/g, '').trim() || null;
+
+  // Trailing parenthesized code/tag, e.g. "`EXAMPLE TEAM` (`EXM`)" or "`RVG` (Kontak/Tag: `RVG ALLIANCE`)".
+  const parenMatch = value.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
+  if (parenMatch && parenMatch[2]) {
+    return { name: stripBackticks(parenMatch[1]!), code: cleanCode(parenMatch[2]) };
   }
+
+  // Trailing backtick code without parentheses: "TEAM NAME `CODE`".
+  const backtickMatch = value.match(/^(.*?)\s+`([^`]+)`\s*$/);
+  if (backtickMatch && backtickMatch[2]) {
+    return { name: stripBackticks(backtickMatch[1]!), code: cleanCode(backtickMatch[2]) };
+  }
+
   return { name: stripBackticks(value), code: null };
 }
 
@@ -151,7 +161,7 @@ function addressType(address: string): 'JID' | 'LID' | 'PHONE' {
   return 'PHONE';
 }
 
-const KOSONG_RE = /^\*?\(?\s*(?:Kosong|kosong|-|—)\s*\)?\*?$/;
+const KOSONG_RE = /^\*?\(?\s*(?:Kosong|kosong|Belum diisi|belum diisi|Menunggu|menunggu|-|—)\s*\)?\*?$/;
 
 /**
  * Parses a single peserta Markdown team file.
@@ -190,17 +200,34 @@ export function parsePesertaMarkdown(content: string, fileName = 'peserta.md'): 
       slotNumber = digits ? Number(digits) : null;
     } else if (key === 'kapten tim') {
       captainName = value || null;
+    } else if (key === 'kapten / delegasi tim' || key === 'kapten / pic tim') {
+      captainName = value || null;
+      if (!delegateName && value && !/^\+?\d[\d\s-]+$/.test(value)) {
+        delegateName = value;
+      }
+      delegateRawAddresses.push(...extractAddresses(value));
     } else if (key === 'nomor whatsapp kapten') {
       // Value may embed inline annotations: "+62 812-0000-0001 (`0812...`, LID: `...@lid`)".
       const extracted = extractAddresses(value);
       captainWhatsapp = extracted.find((a) => !a.endsWith('@lid')) || extracted[0] || null;
-    } else if (key === 'pendaftar / delegasi wa' || key === 'pendaftar' || key === 'delegasi wa') {
-      delegateName = value || null;
+    } else if (
+      key.startsWith('pendaftar / delegasi') ||
+      key.startsWith('delegasi /') ||
+      key === 'pendaftar' ||
+      key === 'delegasi wa'
+    ) {
+      delegateRawAddresses.push(...extractAddresses(value));
+      if (!delegateName && value && !/^\+?\d[\d\s-]+$/.test(value)) {
+        delegateName = value;
+      }
     } else if (
       key === 'nomor whatsapp pendaftar' ||
       key === 'phone jid pendaftar' ||
       key === 'whatsapp lid pendaftar' ||
-      key === 'nomor whatsapp delegasi'
+      key === 'nomor whatsapp delegasi' ||
+      key === 'nomor whatsapp' ||
+      key === 'phone jid' ||
+      key === 'whatsapp lid'
     ) {
       delegateRawAddresses.push(...extractAddresses(value));
     } else if (key.includes('status pembayaran') || key.includes('pembayaran htm')) {
@@ -236,70 +263,68 @@ export function parsePesertaMarkdown(content: string, fileName = 'peserta.md'): 
   // --- Roster table (dynamic header detection: 6-col or 8-col variants) ---
   const players: PesertaPlayerRow[] = [];
   const tableLineIdx = lines.findIndex((l) => isRosterHeaderRow(l));
-  if (tableLineIdx !== -1) {
-    const headerCells = lines[tableLineIdx]!
-      .split('|')
-      .map((c) => cleanInline(c).toLowerCase());
-    const col = (...names: string[]) => {
-      for (const name of names) {
-        const idx = headerCells.findIndex((c) => c.includes(name));
-        if (idx !== -1) return idx;
-      }
-      return -1;
-    };
-    const noIdx = col('no', 'nomor');
-    const roleIdx = col('role', 'peran');
-    const posisiIdx = col('posisi');
-    const nickIdx = col('nickname in-game', 'nickname', 'nick');
-    const uidIdx = col('uid');
-    const ketIdx = col('keterangan', 'ket');
-    const waIdx = col('no. wa', 'no wa', 'whatsapp');
-
-    for (let i = tableLineIdx + 1; i < lines.length; i++) {
-      const line = lines[i]!;
-      if (!line.includes('|')) continue; // end of table (or blank line inside)
-
-      const cells = line.split('|').map((c) => cleanInline(c));
-      // Separator rows (| :-: | :--- | ...) contain no alphanumeric content.
-      if (cells.every((c) => !/[a-zA-Z0-9]/.test(c))) continue;
-      if (cells.length < 3) continue;
-
-      const cellAt = (idx: number) => (idx >= 0 && idx < cells.length ? cells[idx] : '');
-      const nickRaw = cellAt(nickIdx);
-      if (!nickRaw || KOSONG_RE.test(nickRaw)) continue;
-
-      const uidRaw = cellAt(uidIdx);
-      const uid = uidRaw && !KOSONG_RE.test(uidRaw) && uidRaw !== '-' ? uidRaw.replace(/`/g, '').trim() : null;
-
-      const role = cellAt(roleIdx);
-      const posisi = cellAt(posisiIdx) || null;
-      const keterangan = cellAt(ketIdx) || null;
-      const whatsappRaw = cellAt(waIdx);
-      const whatsapp = whatsappRaw ? normalizePhone(whatsappRaw) : null;
-
-      const slotDigits = cellAt(noIdx).replace(/[^\d]/g, '');
-      const slot = slotDigits ? Number(slotDigits) : players.length + 1;
-
-      const roleText = `${role} ${posisi ?? ''} ${keterangan ?? ''}`.toLowerCase();
-      const isSubstitute = /cadangan|sub|substitute|cadel/i.test(roleText);
-      const isGoalkeeper = /kiper|gk|goalkeeper|penjaga gawang/i.test(roleText) || (slot === 1 && !isSubstitute);
-
-      players.push({
-        slot,
-        nickname: nickRaw,
-        uid,
-        role,
-        posisi,
-        keterangan,
-        whatsapp,
-        rosterType: isSubstitute ? 'SUBSTITUTE' : 'STARTER',
-        position: isGoalkeeper ? 'GOALKEEPER' : 'OUTFIELD',
-      });
-    }
+  if (tableLineIdx === -1) {
+    throw new Error(`${fileName}: tabel roster tidak ditemukan (harus ada header kolom "Nickname In-Game" dan "UID").`);
   }
 
-  if (players.length === 0) {
-    throw new Error(`${fileName}: tabel roster tidak ditemukan atau kosong (harus ada header kolom "Nickname In-Game" dan "UID").`);
+  const headerCells = lines[tableLineIdx]!
+    .split('|')
+    .map((c) => cleanInline(c).toLowerCase());
+  const col = (...names: string[]) => {
+    for (const name of names) {
+      const idx = headerCells.findIndex((c) => c.includes(name));
+      if (idx !== -1) return idx;
+    }
+    return -1;
+  };
+  const noIdx = col('no', 'nomor');
+  const roleIdx = col('role', 'peran');
+  const posisiIdx = col('posisi');
+  const nickIdx = col('nickname in-game', 'nickname', 'nick');
+  const uidIdx = col('uid');
+  const ketIdx = col('keterangan', 'ket');
+  const waIdx = col('no. wa', 'no wa', 'whatsapp');
+
+  for (let i = tableLineIdx + 1; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (!line.includes('|')) continue; // end of table (or blank line inside)
+
+    const cells = line.split('|').map((c) => cleanInline(c));
+    // Separator rows (| :-: | :--- | ...) contain no alphanumeric content.
+    if (cells.every((c) => !/[a-zA-Z0-9]/.test(c))) continue;
+    if (cells.length < 3) continue;
+
+    const cellAt = (idx: number) => (idx >= 0 && idx < cells.length ? cells[idx] : '');
+    const nickRaw = cellAt(nickIdx);
+    if (!nickRaw || KOSONG_RE.test(nickRaw)) continue;
+
+    const uidRaw = cellAt(uidIdx);
+    const uid = uidRaw && !KOSONG_RE.test(uidRaw) && uidRaw !== '-' ? uidRaw.replace(/`/g, '').trim() : null;
+
+    const role = cellAt(roleIdx);
+    const posisi = cellAt(posisiIdx) || null;
+    const keterangan = cellAt(ketIdx) || null;
+    const whatsappRaw = cellAt(waIdx);
+    const whatsapp = whatsappRaw ? normalizePhone(whatsappRaw) : null;
+
+    const slotDigits = cellAt(noIdx).replace(/[^\d]/g, '');
+    const slot = slotDigits ? Number(slotDigits) : players.length + 1;
+
+    const roleText = `${role} ${posisi ?? ''} ${keterangan ?? ''}`.toLowerCase();
+    const isSubstitute = /cadangan|sub|substitute|cadel/i.test(roleText);
+    const isGoalkeeper = /kiper|gk|goalkeeper|penjaga gawang/i.test(roleText) || (slot === 1 && !isSubstitute);
+
+    players.push({
+      slot,
+      nickname: nickRaw,
+      uid,
+      role,
+      posisi,
+      keterangan,
+      whatsapp,
+      rosterType: isSubstitute ? 'SUBSTITUTE' : 'STARTER',
+      position: isGoalkeeper ? 'GOALKEEPER' : 'OUTFIELD',
+    });
   }
 
   return {
@@ -391,6 +416,7 @@ export interface SyncResult {
   teamsSynced: number;
   playersSynced: number;
   delegatesSynced: number;
+  pendingRosterTeams: string[];
   errors: SyncValidationError[];
 }
 
@@ -543,10 +569,13 @@ export async function syncPesertaDir(
   }
 
   const files = readdirSync(pesertaDir)
-    .filter((f) => f.toLowerCase().endsWith('.md'))
+    .filter((f) => {
+      const lower = f.toLowerCase();
+      return lower.endsWith('.md') && lower !== 'readme.md' && !f.startsWith('_');
+    })
     .sort();
   if (files.length === 0) {
-    throw new Error(`Tidak ada file .md di direktori ${pesertaDir}`);
+    throw new Error(`Tidak ada file tim .md di direktori ${pesertaDir}`);
   }
 
   // 1. Parse all files.
@@ -555,6 +584,8 @@ export async function syncPesertaDir(
     const content = readFileSync(path.join(pesertaDir, file), 'utf8');
     teams.push(parsePesertaMarkdown(content, file));
   }
+
+  const pendingRosterTeams = teams.filter((t) => t.players.length === 0).map((t) => t.teamName);
 
   // 2. Cross-team validation (duplicate UIDs, duplicate nicknames).
   const errors = validatePesertaTeams(teams);
@@ -567,6 +598,7 @@ export async function syncPesertaDir(
       teamsSynced: 0,
       playersSynced: 0,
       delegatesSynced: 0,
+      pendingRosterTeams,
       errors,
     };
   }
@@ -580,6 +612,7 @@ export async function syncPesertaDir(
       teamsSynced: teams.length,
       playersSynced: teams.reduce((acc, t) => acc + t.players.length, 0),
       delegatesSynced: teams.length,
+      pendingRosterTeams,
       errors: [],
     };
   }
@@ -629,6 +662,7 @@ export async function syncPesertaDir(
     teamsSynced: teams.length,
     playersSynced,
     delegatesSynced: teams.length,
+    pendingRosterTeams,
     errors: [],
   };
 }
@@ -680,7 +714,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const dbUrl = args.dbUrl || process.env.TURSO_DATABASE_URL || 'file:local.sqlite';
+  const dbUrl = args.dbUrl || process.env.TURSO_DATABASE_URL || (args.dryRun ? ':memory:' : 'file:local.sqlite');
   const db: Client = createClient({
     url: dbUrl,
     authToken: process.env.TURSO_AUTH_TOKEN,
@@ -720,6 +754,9 @@ async function main(): Promise<void> {
       console.log(`   Tim disinkronkan: ${result.teamsSynced}`);
       console.log(`   Pemain disinkronkan: ${result.playersSynced}`);
       console.log('   Riwayat pertandingan & statistik TIDAK dihapus (upsert aman).');
+    }
+    if (result.pendingRosterTeams.length > 0) {
+      console.log(`⏳ Roster masih menunggu data (0 pemain): ${result.pendingRosterTeams.join(', ')}`);
     }
   } catch (err) {
     console.error('❌ Sync gagal:', err instanceof Error ? err.message : err);

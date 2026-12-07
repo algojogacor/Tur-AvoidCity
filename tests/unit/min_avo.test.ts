@@ -27,7 +27,7 @@ describe('Min Avo persona selection (BOT_PERSONA / AVOID_CITY default)', () => {
   let db: Client;
 
   beforeEach(async () => {
-    db = createClient({ url: 'file::memory:' + randomUUID() });
+    db = createClient({ url: ':memory:' });
     await runMigrations(db);
     delete process.env.BOT_PERSONA;
   });
@@ -136,7 +136,7 @@ describe('Trusted context rules for AVOID_CITY tournaments', () => {
   let db: Client;
 
   beforeEach(async () => {
-    db = createClient({ url: 'file::memory:' + randomUUID() });
+    db = createClient({ url: ':memory:' });
     await runMigrations(db);
   });
 
