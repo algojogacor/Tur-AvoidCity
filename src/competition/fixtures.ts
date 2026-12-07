@@ -727,3 +727,134 @@ export async function getFixtures(
     };
   });
 }
+
+export interface CreateKnockoutFixtureWithSeriesOptions {
+  tournamentId: UUID;
+  roundCode: string;
+  teamAId: UUID;
+  teamBId: UUID;
+  /**
+   * Series format for the fixture (BO1 for the Avoid City 24/12 Besar rounds,
+   * BO3 for SF/3rd Place/Grand Final per RULESBOOK.md §4).
+   */
+  format: 'BO1' | 'BO3' | 'BO5';
+  /**
+   * Explicit target wins override. Defaults to the natural target of the
+   * format (BO1 = 1, BO3 = 2, BO5 = 3).
+   */
+  targetWins?: number;
+  /**
+   * Second offset for deterministic created_at ordering within a round (the
+   * Avoid City bracket label derivation M-L1..L6 / M-R1..R6 relies on it).
+   */
+  orderIndex: number;
+  hostTeamId?: UUID | null;
+}
+
+/**
+ * Creates a single knockout fixture plus its series row with an EXPLICIT round
+ * code and series format. Used by the AVOID_CITY engine (avoid-city.ts) for
+ * the 24 Besar / 12 Besar BO1 rounds and the SF / 3rd Place / Final BO3 rounds,
+ * where pairings are positional (bracket-flow) rather than pot-seeded and the
+ * round label must be the literal Avoid City phase (ROUND_OF_24, ROUND_OF_12,
+ * SEMI_FINAL, THIRD_PLACE, FINAL).
+ *
+ * The left-side team (team_a) is the default Host Room per RULESBOOK.md §5.1.
+ */
+export async function createKnockoutFixtureWithSeries(
+  db: Client,
+  options: CreateKnockoutFixtureWithSeriesOptions
+): Promise<{ fixture: Fixture; series: Series }> {
+  const fixtureId: UUID = randomUUID();
+  const seriesId: UUID = randomUUID();
+  const fixtureTime: ISODateString = new Date(
+    Date.now() + options.orderIndex * 1000
+  ).toISOString();
+
+  const targetWins = options.targetWins ?? (options.format === 'BO5' ? 3 : options.format === 'BO1' ? 1 : 2);
+
+  const fixture: Fixture = {
+    id: fixtureId,
+    tournament_id: options.tournamentId,
+    stage: 'KNOCKOUT',
+    group_id: null,
+    round_code: options.roundCode,
+    team_a_id: options.teamAId,
+    team_b_id: options.teamBId,
+    left_side_team_id: options.teamAId, // Left/top side = Host Room (RULESBOOK §5.1)
+    scheduled_at: null,
+    timezone: 'Asia/Jakarta',
+    host_team_id: options.hostTeamId ?? null,
+    host_assignment_reason: 'DEFAULT_LEFT_SIDE',
+    status: 'SCHEDULED',
+    created_at: fixtureTime,
+    updated_at: fixtureTime,
+  };
+
+  const series: Series = {
+    id: seriesId,
+    fixture_id: fixtureId,
+    format: options.format,
+    target_wins: targetWins,
+    status: 'PENDING',
+    winner_team_id: null,
+    team_a_game_wins: 0,
+    team_b_game_wins: 0,
+    created_at: fixtureTime,
+    updated_at: fixtureTime,
+  };
+
+  await db.execute({
+    sql: `
+      INSERT INTO fixtures (
+        id, tournament_id, stage, group_id, round_code,
+        team_a_id, team_b_id, left_side_team_id, scheduled_at,
+        timezone, host_team_id, host_assignment_reason, status,
+        created_at, updated_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `,
+    args: [
+      fixture.id,
+      fixture.tournament_id,
+      fixture.stage,
+      fixture.group_id,
+      fixture.round_code,
+      fixture.team_a_id,
+      fixture.team_b_id,
+      fixture.left_side_team_id,
+      fixture.scheduled_at,
+      fixture.timezone,
+      fixture.host_team_id,
+      fixture.host_assignment_reason,
+      fixture.status,
+      fixture.created_at,
+      fixture.updated_at,
+    ],
+  });
+
+  await db.execute({
+    sql: `
+      INSERT INTO series (
+        id, fixture_id, format, target_wins, status,
+        winner_team_id, team_a_game_wins, team_b_game_wins,
+        created_at, updated_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `,
+    args: [
+      series.id,
+      series.fixture_id,
+      series.format,
+      series.target_wins,
+      series.status,
+      series.winner_team_id,
+      series.team_a_game_wins,
+      series.team_b_game_wins,
+      series.created_at,
+      series.updated_at,
+    ],
+  });
+
+  return { fixture, series };
+}

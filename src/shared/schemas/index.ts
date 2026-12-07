@@ -28,7 +28,10 @@ export const tournamentStatusSchema = z.enum([
   'ARCHIVED',
 ]);
 
+export const tournamentFormatSchema = z.enum(['GROUP_AND_KNOCKOUT', 'AVOID_CITY']);
+
 export const tournamentConfigSchema = z.object({
+  format: tournamentFormatSchema.optional().default('GROUP_AND_KNOCKOUT'),
   game_duration_minutes: z.number().int().positive().default(8),
   kickoff_time: z.string().default('21:00'),
   confirmation_deadline: z.string().default('20:00'),
@@ -251,14 +254,14 @@ export const fixtureSchema = z.object({
 // Series
 // =============================================================================
 
-export const seriesFormatSchema = z.enum(['BO3', 'BO5']);
+export const seriesFormatSchema = z.enum(['BO1', 'BO3', 'BO5']);
 export const seriesStatusSchema = z.enum(['PENDING', 'IN_PROGRESS', 'COMPLETED']);
 
 export const seriesSchema = z.object({
   id: uuidSchema,
   fixture_id: uuidSchema,
   format: seriesFormatSchema,
-  target_wins: z.number().int().min(2).max(3),
+  target_wins: z.number().int().min(1).max(3),
   status: seriesStatusSchema,
   winner_team_id: uuidSchema.nullable(),
   team_a_game_wins: z.number().int().nonnegative(),

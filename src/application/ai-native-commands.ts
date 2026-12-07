@@ -71,12 +71,14 @@ export function registerAiNativeCommands(
     });
 
   // -------------------------------------------------------------------------
-  // !ai  —  read-only chat with Omak Peak (any role, group + DM)
+  // !ai  —  read-only chat with the assistant persona (any role, group + DM).
+  // Persona resolves per active tournament: "Min Avo" for AVOID_CITY
+  // (Avoid City Tournament S1) and "Omak Peak" for Gojiha tournaments.
   // -------------------------------------------------------------------------
   router.registerCommand({
     command: 'ai',
     requiredRole: 'ANY',
-    description: 'Tanya Omak Peak apa aja (turnamen, Flash Peak, atau ngobrol santai). Read-only.',
+    description: 'Tanya asisten AI turnamen apa aja — Min Avo (Avoid City) / Omak Peak (Gojiha). Read-only.',
     allowedInDm: true,
     allowedInGroup: true,
     handler: async (ctx: CommandContext) => {

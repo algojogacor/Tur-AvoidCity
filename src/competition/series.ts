@@ -1,9 +1,11 @@
 /**
- * Flash Peak TMS - Knockout Series Engine (BO3 / BO5)
+ * Flash Peak TMS - Knockout Series Engine (BO1 / BO3 / BO5)
  * 
- * Manages best-of-series lifecycles, target wins (BO3 = 2, BO5 = 3),
+ * Manages best-of-series lifecycles, target wins (BO1 = 1, BO3 = 2, BO5 = 3),
  * and individual tied game replay handling reusing the same game_number slot
  * (FR-CALC-003, FR-CALC-004, FR-CALC-005, D-010, D-011, D-028).
+ * BO1 is used by the Avoid City 24/12 Besar knockout rounds (RULESBOOK.md §4.A:
+ * BO1 7 minutes, Golden Goal / Rematch until a decisive winner — never a draw).
  */
 
 import { randomUUID } from 'node:crypto';
@@ -56,7 +58,7 @@ export function evaluateSeriesProgress(
   is_complete: boolean;
   winner: 'TEAM_A' | 'TEAM_B' | null;
 } {
-  const targetWins = format === 'BO5' ? 3 : 2;
+  const targetWins = format === 'BO5' ? 3 : format === 'BO1' ? 1 : 2;
   if (teamAGameWins >= targetWins) {
     return { target_wins: targetWins, is_complete: true, winner: 'TEAM_A' };
   }

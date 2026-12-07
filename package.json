@@ -10,7 +10,8 @@
     "test": "vitest run",
     "lint": "eslint src",
     "migrate": "tsx src/db/migrate.ts",
-    "reset-data": "tsx src/cli/reset_data.ts"
+    "reset-data": "tsx src/cli/reset_data.ts",
+    "sync-peserta": "tsx src/cli/sync_peserta.ts"
   },
   "dependencies": {
     "@hapi/boom": "^9.1.3",

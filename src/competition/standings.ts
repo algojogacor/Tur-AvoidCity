@@ -10,6 +10,13 @@
  * 5. Head-to-Head GD
  * 6. Head-to-Head GF
  * 7. Stable tie-resolution / playoff requirement
+ *
+ * AVOID_CITY mini-groups (Grup X & Y, 3 teams) add the RULESBOOK.md §4.B tie-
+ * breaker: when teams remain FULLY identical across every criterion above
+ * (an "identical triangle" — e.g. 3 teams that beat each other with matching
+ * statistics), the standings row is flagged `three_way_identical_tie` so the
+ * engine can demand the Golden Goal (3-minute) deciding match instead of
+ * silently ordering by team name.
  */
 
 import { createHash } from 'node:crypto';
@@ -43,6 +50,14 @@ export interface GroupTeamInfo {
 export interface StandingWithTeamName extends Standing {
   team_name: string;
   rank: number;
+  /**
+   * True when this team sits inside a cluster of >= 2 teams that is COMPLETELY
+   * identical across points, GD, GF, and every head-to-head metric — the
+   * RULESBOOK.md §4.B "Segitiga Seri Identik" case that triggers 1 Golden Goal
+   * (3-minute) deciding match. Ordering inside such a cluster is alphabetical
+   * (stable display only) and MUST NOT be treated as a final qualification order.
+   */
+  three_way_identical_tie?: boolean;
 }
 
 /**
@@ -283,24 +298,46 @@ export function computeGroupStandings(
     .digest('hex')
     .substring(0, 16);
 
-  return resolvedList.map((item, index) => ({
-    tournament_id: tournamentId,
-    group_id: groupId,
-    team_id: item.team_id,
-    team_name: item.team_name,
-    rank: index + 1,
-    played: item.played,
-    wins: item.wins,
-    draws: item.draws,
-    losses: item.losses,
-    goals_for: item.goals_for,
-    goals_against: item.goals_against,
-    goal_difference: item.goal_difference,
-    points: item.points,
-    head_to_head_points: item.head_to_head_points,
-    computed_at: now,
-    source_revision: sourceRevision,
-  }));
+  // RULESBOOK.md §4.B (AVOID_CITY mini-groups): after the full tie-breaker
+  // chain (points -> GD -> GF -> H2H points -> H2H GD -> H2H GF), any cluster
+  // that is still completely identical is the "Segitiga Seri Identik" case.
+  // Flag every member so the qualifier derivation can demand the Golden Goal
+  // (3-minute) deciding match instead of trusting the alphabetical fallback.
+  function isFullyIdentical(a: TeamAccumulator, b: TeamAccumulator): boolean {
+    return (
+      a.points === b.points &&
+      a.goal_difference === b.goal_difference &&
+      a.goals_for === b.goals_for &&
+      a.head_to_head_points === b.head_to_head_points &&
+      a.h2h_gd === b.h2h_gd &&
+      a.h2h_gf === b.h2h_gf
+    );
+  }
+
+  return resolvedList.map((item, index) => {
+    const hasIdenticalNeighbour = resolvedList.some(
+      (other) => other !== item && isFullyIdentical(other, item)
+    );
+    return {
+      tournament_id: tournamentId,
+      group_id: groupId,
+      team_id: item.team_id,
+      team_name: item.team_name,
+      rank: index + 1,
+      played: item.played,
+      wins: item.wins,
+      draws: item.draws,
+      losses: item.losses,
+      goals_for: item.goals_for,
+      goals_against: item.goals_against,
+      goal_difference: item.goal_difference,
+      points: item.points,
+      head_to_head_points: item.head_to_head_points,
+      three_way_identical_tie: hasIdenticalNeighbour || undefined,
+      computed_at: now,
+      source_revision: sourceRevision,
+    };
+  });
 }
 
 /**

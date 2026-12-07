@@ -1,8 +1,9 @@
 /**
  * Flash Peak TMS - Tournament Engine
  * 
- * Manages tournament CRUD, lifecycle state machine, and group/knockout format validation.
- * Supported format: Traditional GROUP + KNOCKOUT only (D-008, no Swiss).
+ * Manages tournament CRUD, lifecycle state machine, and competition format validation.
+ * Supported formats: GROUP_AND_KNOCKOUT (Gojiha default, D-008) and AVOID_CITY
+ * (Avoid City Tournament S1 per docs/avoid-city/RULESBOOK.md).
  */
 
 import { randomUUID } from 'node:crypto';
@@ -11,6 +12,7 @@ import type {
   Tournament,
   TournamentStatus,
   TournamentConfig,
+  TournamentFormat,
   UUID,
   ISODateString,
 } from '../shared/types/index.js';
@@ -35,7 +37,7 @@ export interface CreateTournamentInput {
   timezone?: string;
   rules_version?: string;
   config?: Partial<TournamentConfig>;
-  format?: 'GROUP_AND_KNOCKOUT' | string;
+  format?: 'GROUP_AND_KNOCKOUT' | 'AVOID_CITY' | string;
 }
 
 export interface UpdateTournamentInput {
@@ -47,27 +49,65 @@ export interface UpdateTournamentInput {
 
 /**
  * Validates that the requested competition format is supported.
- * Only GROUP + KNOCKOUT is allowed for MVP (D-008). Swiss format is strictly rejected.
+ * - GROUP + KNOCKOUT remains the Gojiha default (D-008); Swiss is strictly rejected.
+ * - AVOID_CITY is the Avoid City Tournament S1 format (24 Besar -> 12 Besar KO
+ *   -> 6 Besar mini-groups X/Y -> SF / 3rd Place / Grand Final BO3) per
+ *   docs/avoid-city/RULESBOOK.md.
  */
 export function validateCompetitionFormat(format?: string): void {
-  if (!format || format === 'GROUP_AND_KNOCKOUT' || format === 'GROUP_KNOCKOUT') {
+  if (
+    !format ||
+    format === 'GROUP_AND_KNOCKOUT' ||
+    format === 'GROUP_KNOCKOUT' ||
+    format === 'AVOID_CITY'
+  ) {
     return;
   }
   if (format.toUpperCase().includes('SWISS')) {
     throw new Error(
-      'Format Swiss tidak didukung. Flash Peak TMS hanya mendukung format GROUP + KNOCKOUT (D-008).'
+      'Format Swiss tidak didukung. Flash Peak TMS hanya mendukung format GROUP + KNOCKOUT (D-008) atau AVOID_CITY (Avoid City Tournament S1).'
     );
   }
   throw new Error(
-    `Format '${format}' tidak didukung. Flash Peak TMS hanya mendukung format GROUP + KNOCKOUT (D-008).`
+    `Format '${format}' tidak didukung. Format yang didukung: GROUP_AND_KNOCKOUT (Gojiha) atau AVOID_CITY (Avoid City Tournament S1).`
   );
 }
 
 /**
+ * Avoid City Tournament S1 competition defaults, grounded strictly in
+ * docs/avoid-city/RULESBOOK.md: BO1 7 minutes, 20:00 WIB match window,
+ * 5-minute WO tolerance, 3/1/0 points for the 6 Besar mini-groups, and
+ * KO roster transfer closed by default.
+ */
+export const AVOID_CITY_CONFIG_DEFAULTS: Partial<TournamentConfig> = {
+  game_duration_minutes: 7,
+  kickoff_time: '20:00',
+  // WO claims become valid at kickoff + grace (20:00 + 5 min = 20:05) per
+  // RULESBOOK.md §5.2 (5-minute preparation tolerance since the call).
+  confirmation_deadline: '20:05',
+  grace_period_minutes: 5,
+  group_qualifiers_per_group: 2,
+  points_win: 3,
+  points_draw: 1,
+  points_loss: 0,
+  wo_goals_winner: 3,
+  wo_goals_loser: 0,
+  ko_transfer_open: false,
+};
+
+/**
  * Validates and merges tournament configuration with system defaults.
+ * AVOID_CITY tournaments resolve the Avoid City defaults first (7-minute
+ * games, 20:00 kickoff, 5-minute WO grace) so caller-supplied values can
+ * still override them explicitly, while Gojiha keeps the original defaults.
  */
 export function resolveTournamentConfig(config?: Partial<TournamentConfig>): TournamentConfig {
-  return tournamentConfigSchema.parse(config ?? {});
+  const format = config?.format ?? 'GROUP_AND_KNOCKOUT';
+  const base: Partial<TournamentConfig> =
+    format === 'AVOID_CITY'
+      ? { ...AVOID_CITY_CONFIG_DEFAULTS, ...config }
+      : { ...config };
+  return tournamentConfigSchema.parse(base);
 }
 
 /**
@@ -81,7 +121,11 @@ export async function createTournament(
 
   const id: UUID = randomUUID();
   const now: ISODateString = new Date().toISOString();
-  const config = resolveTournamentConfig(input.config);
+  // Persist the format INSIDE the config JSON so every downstream module
+  // (draw, fixtures, commands, AI persona) can resolve it without a schema change.
+  const normalizedFormat: TournamentFormat =
+    input.format === 'AVOID_CITY' ? 'AVOID_CITY' : 'GROUP_AND_KNOCKOUT';
+  const config = resolveTournamentConfig({ ...input.config, format: normalizedFormat });
   const configJson = JSON.stringify(config);
 
   const tournament: Tournament = {

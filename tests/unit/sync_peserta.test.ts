@@ -1,0 +1,350 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { createClient, type Client } from '@libsql/client';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { runMigrations } from '../../src/db/migrate.js';
+import {
+  parsePesertaMarkdown,
+  normalizePhone,
+  syncPesertaDir,
+  validatePesertaTeams,
+} from '../../src/cli/sync_peserta.js';
+
+/**
+ * 6-column roster table variant (docs/avoid-city/PESERTA_MD_FORMAT_EXAMPLE.md).
+ */
+const SIX_COLUMN_MD = `# 01. EXAMPLE TEAM (\`EXM\`)
+
+## 📌 Identitas Tim & Delegasi
+* **Nomor Slot:** \`#01\`
+* **Nama Tim Resmi:** \`EXAMPLE TEAM\` (\`EXM\`)
+* **Kapten Tim:** \`EXMㆍPlayerOne\`
+* **Nomor WhatsApp Kapten:** \`+62 812-0000-0001\` (\`081200000001\`, LID: \`100000000000001@lid\`)
+* **Pendaftar / Delegasi WA:** \`Delegasi Example\`
+* **Nomor WhatsApp Pendaftar:** \`+62 812-0000-0002\` (\`081200000002\`)
+* **Phone JID Pendaftar:** \`6281200000002@s.whatsapp.net\`
+* **WhatsApp LID Pendaftar:** \`100000000000002@lid\`
+* **Tanggal Daftar:** 7 Desember 2026 (18:00 WIB)
+
+---
+
+## 🖼️ Logo Tim & Bukti Pembayaran
+* **Logo Tim:** [01_example_team.jpg](logos/01_example_team.jpg)
+* **Status Pembayaran HTM (Rp 12.000):** ✅ **LUNAS**
+* **Bukti Bayar:** [01_example_team_qris.jpg](bukti_bayar/01_example_team_qris.jpg)
+
+---
+
+## 👥 Roster Anggota (8 / 9 Pemain Terdaftar)
+
+| No | Role | Nickname In-Game | UID | Keterangan | Status |
+| :-: | :--- | :--- | :---: | :--- | :---: |
+| 1 | Inti 1 (Kapten) | \`EXMㆍPlayerOne\` | \`10000001\` | Kapten (\`0812-0000-0001\`) | ✅ |
+| 2 | Inti 2 | \`EXMㆍPlayerTwo\` | \`10000002\` | | ✅ |
+| 3 | Inti 3 | \`EXMㆍPlayerThree\` | \`10000003\` | | ✅ |
+| 4 | Inti 4 | \`EXMㆍPlayerFour\` | \`10000004\` | | ✅ |
+| 5 | Inti 5 | \`EXMㆍPlayerFive\` | \`10000005\` | | ✅ |
+| 6 | Cadangan 1 | \`EXMㆍSubOne\` | \`10000006\` | | ✅ |
+| 7 | Cadangan 2 | \`EXMㆍSubTwo\` | \`10000007\` | | ✅ |
+| 8 | Cadangan 3 | \`EXMㆍSubThree\` | \`10000008\` | | ✅ |
+| 9 | Cadangan 4 | *(Kosong)* | - | | - |
+`;
+
+/**
+ * 8-column roster table variant (extra Nama / Posisi / No. WA columns).
+ */
+const EIGHT_COLUMN_MD = `# 02. KAZEKAGE FC (\`KZK\`)
+
+## 📌 Identitas Tim & Delegasi
+* **Nomor Slot:** \`#02\`
+* **Nama Tim Resmi:** \`KAZEKAGE FC\` (\`KZK\`)
+* **Kapten Tim:** \`KZKㆍRaiden\`
+* **Nomor WhatsApp Kapten:** \`081200000003\`
+* **Pendaftar / Delegasi WA:** \`Delegasi Kazekage\`
+* **Nomor WhatsApp Pendaftar:** \`6281200000003\`
+* **Tanggal Daftar:** 8 Desember 2026 (20:00 WIB)
+
+---
+
+## 👥 Roster Anggota
+
+| No | Role | Nama | Posisi | Nickname In-Game | UID | No. WA | Status |
+| :-: | :--- | :--- | :--- | :--- | :---: | :--- | :---: |
+| 1 | Inti 1 | Andi | Kiper | \`KZKㆍRaiden\` | \`20000001\` | 0812-0000-0003 | ✅ |
+| 2 | Inti 2 | Budi | Penyerang | \`KZKㆍBlaze\` | \`20000002\` | | ✅ |
+| 3 | Inti 3 | Coki | Gelandang | \`KZKㆍStorm\` | \`20000003\` | | ✅ |
+| 4 | Inti 4 | Deni | Bertahan | \`KZKㆍRock\` | \`20000004\` | | ✅ |
+| 5 | Inti 5 | Eka | Bertahan | \`KZKㆍWind\` | \`20000005\` | | ✅ |
+| 6 | Cadangan 1 | Fajar | Cadangan | \`KZKㆍSubZero\` | \`20000006\` | | ✅ |
+| 9 | Cadangan 4 | - | - | *(Kosong)* | - | | - |
+`;
+
+describe('Peserta Markdown parser (PESERTA_MD_FORMAT_EXAMPLE.md)', () => {
+  it('parses the 6-column roster table with identity, payment, and delegate fields', () => {
+    const team = parsePesertaMarkdown(SIX_COLUMN_MD, '01_example_team.md');
+
+    expect(team.teamName).toBe('EXAMPLE TEAM');
+    expect(team.teamCode).toBe('EXM');
+    expect(team.slotNumber).toBe(1);
+    expect(team.captainName).toBe('EXMㆍPlayerOne');
+    expect(team.delegateName).toBe('Delegasi Example');
+    expect(team.paymentLunas).toBe(true);
+    expect(team.registeredAt).toContain('7 Desember 2026');
+
+    // Delegate addresses: JID + LID (LID from the Pendaftar line only here —
+    // the captain's LID lives inside the captain's phone annotation).
+    expect(team.delegateAddresses).toContain('6281200000002@s.whatsapp.net');
+    expect(team.delegateAddresses).toContain('100000000000002@lid');
+
+    // 8 players (the 9th *(Kosong)* row is skipped).
+    expect(team.players).toHaveLength(8);
+    const [p1, p2, p6] = [team.players[0]!, team.players[1]!, team.players[5]!];
+    expect(p1.nickname).toBe('EXMㆍPlayerOne');
+    expect(p1.uid).toBe('10000001');
+    expect(p1.rosterType).toBe('STARTER');
+    expect(p1.position).toBe('GOALKEEPER'); // slot 1 starter = GK by convention
+    expect(p2.uid).toBe('10000002');
+    expect(p2.position).toBe('OUTFIELD');
+    expect(p6.nickname).toBe('EXMㆍSubOne');
+    expect(p6.rosterType).toBe('SUBSTITUTE');
+  });
+
+  it('parses the 8-column roster table (Nama / Posisi / No. WA columns)', () => {
+    const team = parsePesertaMarkdown(EIGHT_COLUMN_MD, '02_kazekage.md');
+
+    expect(team.teamName).toBe('KAZEKAGE FC');
+    expect(team.teamCode).toBe('KZK');
+    expect(team.players).toHaveLength(6);
+    expect(team.delegateAddresses).toContain('6281200000003@s.whatsapp.net');
+
+    const [p1, p2, p6] = [team.players[0]!, team.players[1]!, team.players[5]!];
+    // Posisi column drives the goalkeeper flag.
+    expect(p1.posisi).toBe('Kiper');
+    expect(p1.position).toBe('GOALKEEPER');
+    expect(p2.posisi).toBe('Penyerang');
+    expect(p2.position).toBe('OUTFIELD');
+    expect(p6.rosterType).toBe('SUBSTITUTE');
+    expect(p2.uid).toBe('20000002');
+  });
+
+  it('normalizes Indonesian phone formats to canonical 62-prefixed numbers', () => {
+    expect(normalizePhone('+62 812-0000-0001')).toBe('6281200000001');
+    expect(normalizePhone('081200000001')).toBe('6281200000001');
+    expect(normalizePhone('6281200000001')).toBe('6281200000001');
+    expect(normalizePhone('0812-0000-0001')).toBe('6281200000001');
+    // JIDs / LIDs pass through.
+    expect(normalizePhone('6281200000002@s.whatsapp.net')).toBe('6281200000002@s.whatsapp.net');
+    expect(normalizePhone('100000000000002@lid')).toBe('100000000000002@lid');
+    // Not a phone number.
+    expect(normalizePhone('EXM')).toBeNull();
+  });
+
+  it('rejects duplicate UIDs across teams before any database write', () => {
+    const teamA = parsePesertaMarkdown(SIX_COLUMN_MD, '01_example_team.md');
+    // Team B reuses UID 10000002 with a different nickname.
+    const teamB = parsePesertaMarkdown(
+      SIX_COLUMN_MD.replace(/EXAMPLE TEAM/g, 'RIVAL TEAM')
+        .replace(/10000001/g, '30000001')
+        .replace(/10000003/g, '30000003')
+        .replace(/10000004/g, '30000004')
+        .replace(/10000005/g, '30000005')
+        .replace(/10000006/g, '30000006')
+        .replace(/10000007/g, '30000007')
+        .replace(/10000008/g, '30000008'),
+      '02_rival_team.md'
+    );
+
+    const errors = validatePesertaTeams([teamA, teamB]);
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.some((e) => e.message.includes('10000002'))).toBe(true);
+    expect(errors.some((e) => e.message.includes('duplikat'))).toBe(true);
+  });
+});
+
+describe('syncPesertaDir database sync (idempotent, history-safe)', () => {
+  let db: Client;
+  let pesertaDir: string;
+
+  beforeEach(async () => {
+    db = createClient({ url: 'file::memory:' + randomUUID() });
+    await runMigrations(db);
+    pesertaDir = path.join(tmpdir(), `peserta-${randomUUID()}`);
+    mkdirSync(pesertaDir, { recursive: true });
+  });
+
+  afterEach(() => {
+    db.close();
+    rmSync(pesertaDir, { recursive: true, force: true });
+  });
+
+  function writePesertaFile(name: string, content: string): void {
+    writeFileSync(path.join(pesertaDir, name), content, 'utf8');
+  }
+
+  it('syncs teams, delegates, and players with registered UIDs (creates the AVOID_CITY tournament)', async () => {
+    writePesertaFile('01_example_team.md', SIX_COLUMN_MD);
+    writePesertaFile('02_kazekage.md', EIGHT_COLUMN_MD);
+
+    const result = await syncPesertaDir(db, pesertaDir);
+    expect(result.ok).toBe(true);
+    expect(result.createdTournament).toBe(true);
+    expect(result.teamsSynced).toBe(2);
+    expect(result.playersSynced).toBe(14); // 8 + 6
+
+    // Tournament is AVOID_CITY format.
+    const t = await db.execute({
+      sql: 'SELECT id, name, config_json FROM tournaments WHERE id = ?',
+      args: [result.tournamentId],
+    });
+    const config = JSON.parse(String(t.rows[0].config_json));
+    expect(config.format).toBe('AVOID_CITY');
+
+    // Teams: VERIFIED (HTM LUNAS), delegate bound, code stored.
+    const teams = await db.execute({
+      sql: 'SELECT team_name, team_code, registration_status, delegate_id FROM teams WHERE tournament_id = ? ORDER BY team_name',
+      args: [result.tournamentId],
+    });
+    expect(teams.rows.length).toBe(2);
+    const example = teams.rows.find((r) => String(r.team_name) === 'EXAMPLE TEAM') as Record<string, unknown>;
+    const kazekage = teams.rows.find((r) => String(r.team_name) === 'KAZEKAGE FC') as Record<string, unknown>;
+    expect(String(example.registration_status)).toBe('VERIFIED');
+    expect(String(example.team_code)).toBe('EXM');
+    expect(String(kazekage.team_code)).toBe('KZK');
+
+    // Players carry game_uid values (strict registered-UID enforcement).
+    const players = await db.execute({
+      sql: 'SELECT nickname_raw, game_uid, position, roster_type, roster_slot FROM players WHERE tournament_id = ? ORDER BY roster_slot',
+      args: [result.tournamentId],
+    });
+    expect(players.rows.length).toBe(14);
+    const one = players.rows.find((r) => String(r.nickname_raw) === 'EXMㆍPlayerOne') as Record<string, unknown>;
+    expect(String(one.game_uid)).toBe('10000001');
+    expect(String(one.position)).toBe('GOALKEEPER');
+
+    // Delegate identities: JID primary + LID alias.
+    const identities = await db.execute(
+      'SELECT raw_address, address_type, is_primary FROM whatsapp_identities ORDER BY raw_address'
+    );
+    const addrs = identities.rows.map((r) => String((r as Record<string, unknown>).raw_address));
+    expect(addrs).toContain('6281200000002@s.whatsapp.net');
+    expect(addrs).toContain('100000000000002@lid');
+    expect(addrs).toContain('6281200000003@s.whatsapp.net');
+  });
+
+  it('is idempotent: re-running the sync creates no duplicates and keeps player ids stable', async () => {
+    writePesertaFile('01_example_team.md', SIX_COLUMN_MD);
+
+    const first = await syncPesertaDir(db, pesertaDir);
+    expect(first.ok).toBe(true);
+
+    const playersBefore = await db.execute({
+      sql: 'SELECT id, nickname_raw FROM players WHERE tournament_id = ? ORDER BY nickname_raw',
+      args: [first.tournamentId],
+    });
+    const idsBefore = playersBefore.rows.map((r) => String((r as Record<string, unknown>).id));
+
+    const second = await syncPesertaDir(db, pesertaDir, { tournamentName: 'AVOID CITY TOURNAMENT S1' });
+    expect(second.ok).toBe(true);
+    expect(second.createdTournament).toBe(false); // reuses the existing tournament
+
+    const counts = await db.execute({
+      sql: `SELECT
+              (SELECT COUNT(*) FROM tournaments) AS tournaments,
+              (SELECT COUNT(*) FROM teams) AS teams,
+              (SELECT COUNT(*) FROM players) AS players,
+              (SELECT COUNT(*) FROM delegates) AS delegates,
+              (SELECT COUNT(*) FROM whatsapp_identities) AS identities`,
+    });
+    const c = counts.rows[0] as Record<string, unknown>;
+    expect(Number(c.tournaments)).toBe(1);
+    expect(Number(c.teams)).toBe(1);
+    expect(Number(c.players)).toBe(8);
+    expect(Number(c.delegates)).toBe(1);
+    expect(Number(c.identities)).toBe(2); // JID + LID
+
+    const playersAfter = await db.execute({
+      sql: 'SELECT id FROM players WHERE tournament_id = ? ORDER BY nickname_raw',
+      args: [first.tournamentId],
+    });
+    expect(playersAfter.rows.map((r) => String((r as Record<string, unknown>).id))).toEqual(idsBefore);
+  });
+
+  it('preserves match history (no deletions): a game row linked to a player stays intact', async () => {
+    writePesertaFile('01_example_team.md', SIX_COLUMN_MD);
+    const result = await syncPesertaDir(db, pesertaDir);
+    expect(result.ok).toBe(true);
+
+    // Simulate a recorded match tied to the team's fixture.
+    const fixtureId = randomUUID();
+    const gameId = randomUUID();
+    const now = new Date().toISOString();
+    const teamRow = await db.execute('SELECT id FROM teams LIMIT 1');
+    const teamId = String(teamRow.rows[0].id);
+    const teamB = randomUUID();
+    await db.execute({
+      sql: `INSERT INTO teams (id, tournament_id, team_name, registration_status, created_at, updated_at)
+            VALUES (?, ?, 'OPPONENT', 'VERIFIED', ?, ?)`,
+      args: [teamB, result.tournamentId, now, now],
+    });
+    await db.execute({
+      sql: `INSERT INTO fixtures (id, tournament_id, stage, group_id, round_code, team_a_id, team_b_id, left_side_team_id, scheduled_at, timezone, host_team_id, host_assignment_reason, status, created_at, updated_at)
+            VALUES (?, ?, 'KNOCKOUT', NULL, 'ROUND_OF_24', ?, ?, ?, NULL, 'Asia/Jakarta', NULL, 'DEFAULT_LEFT_SIDE', 'COMPLETED', ?, ?)`,
+      args: [fixtureId, result.tournamentId, teamId, teamB, teamId, now, now],
+    });
+    await db.execute({
+      sql: `INSERT INTO games (id, fixture_id, series_id, game_number, status, team_a_score, team_b_score, winner_team_id, is_draw, is_walkover, walkover_type, evidence_status, created_at, updated_at)
+            VALUES (?, ?, NULL, 1, 'COMPLETED', 3, 1, ?, 0, 0, 'NONE', 'VERIFIED', ?, ?)`,
+      args: [gameId, fixtureId, teamId, now, now],
+    });
+
+    // Re-sync: the game row must still exist with the same winner.
+    const resync = await syncPesertaDir(db, pesertaDir, { tournamentName: 'AVOID CITY TOURNAMENT S1' });
+    expect(resync.ok).toBe(true);
+
+    const gameRow = await db.execute({
+      sql: 'SELECT winner_team_id, team_a_score, team_b_score FROM games WHERE id = ?',
+      args: [gameId],
+    });
+    const g = gameRow.rows[0] as Record<string, unknown>;
+    expect(String(g.winner_team_id)).toBe(teamId);
+    expect(Number(g.team_a_score)).toBe(3);
+  });
+
+  it('aborts the whole directory when a duplicate UID across teams is detected', async () => {
+    writePesertaFile('01_example_team.md', SIX_COLUMN_MD);
+    // Team B duplicates UID 10000002.
+    writePesertaFile(
+      '02_rival_team.md',
+      SIX_COLUMN_MD.replace(/EXAMPLE TEAM/g, 'RIVAL TEAM')
+        .replace(/10000001/g, '30000001')
+        .replace(/10000003/g, '30000003')
+        .replace(/10000004/g, '30000004')
+        .replace(/10000005/g, '30000005')
+        .replace(/10000006/g, '30000006')
+        .replace(/10000007/g, '30000007')
+        .replace(/10000008/g, '30000008')
+    );
+
+    const result = await syncPesertaDir(db, pesertaDir);
+    expect(result.ok).toBe(false);
+    expect(result.errors.length).toBeGreaterThan(0);
+    expect(result.errors.some((e) => e.message.includes('10000002'))).toBe(true);
+
+    // Nothing was written.
+    const teams = await db.execute('SELECT COUNT(*) AS c FROM teams');
+    expect(Number((teams.rows[0] as Record<string, unknown>).c)).toBe(0);
+    const players = await db.execute('SELECT COUNT(*) AS c FROM players');
+    expect(Number((players.rows[0] as Record<string, unknown>).c)).toBe(0);
+  });
+
+  it('supports --dry-run validation without writing', async () => {
+    writePesertaFile('01_example_team.md', SIX_COLUMN_MD);
+    const result = await syncPesertaDir(db, pesertaDir, { dryRun: true });
+    expect(result.ok).toBe(true);
+    expect(result.teamsSynced).toBe(1);
+    const teams = await db.execute('SELECT COUNT(*) AS c FROM teams');
+    expect(Number((teams.rows[0] as Record<string, unknown>).c)).toBe(0);
+  });
+});
