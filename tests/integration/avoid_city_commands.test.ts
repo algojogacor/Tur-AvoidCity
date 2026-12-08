@@ -267,6 +267,8 @@ describe('Avoid City WhatsApp commands (AVOID_CITY mode)', () => {
     expect(res.replyText).toContain('19.00–22.00 WIB');
     expect(res.replyText).toContain('Rp 12.000');
     expect(res.replyText).toContain('BO3');
+    expect(res.replyText).toContain('Top 2 tiap grup');
+    expect(res.replyText).toContain('Juara 1, 2 & 3');
     expect(res.replyText).toContain('sudah tercatat manual');
     expect(res.replyText).toContain('tidak perlu kirim screenshot');
     expect(res.replyText).toContain('0813-7274-7250');
