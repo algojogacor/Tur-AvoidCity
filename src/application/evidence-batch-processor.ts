@@ -113,6 +113,20 @@ export async function processClaimedBatch(
       };
     }
 
+    const isGkSuspended = process.env.SUSPEND_GOALKEEPER === 'true';
+    const seriesRes = await db.execute({
+      sql: `SELECT s.format, s.target_wins, f.stage, t.config_json
+            FROM fixtures f
+            JOIN tournaments t ON t.id = f.tournament_id
+            LEFT JOIN series s ON s.fixture_id = f.id
+            WHERE f.id = ? LIMIT 1`,
+      args: [fixtureId],
+    });
+    const seriesRow = seriesRes.rows.length > 0 ? seriesRes.rows[0] : null;
+    const tourneyCfg = seriesRow?.config_json ? String(seriesRow.config_json) : '';
+    const isAvoidCity = tourneyCfg.includes('"format":"AVOID_CITY"') || tourneyCfg.includes('"format": "AVOID_CITY"');
+    const isManualGk = !isGkSuspended && (process.env.MANUAL_GOALKEEPER === 'true' || isAvoidCity);
+
     let mainMatchBase64: string | null = null;
     const gkDetailAssets: Array<{ base64: string; mime_type: string; caption?: string }> = [];
     const gkWarnings: string[] = [];
@@ -159,6 +173,17 @@ export async function processClaimedBatch(
         const mentionsGk = caption.includes('gk') || caption.includes('kiper') || caption.includes('keeper');
         if (mentionsGk) {
           await completeDebounceBatch(db, sessionId, 'INCOMPLETE');
+          if (isManualGk) {
+            return {
+              sessionId,
+              fixtureId,
+              targetChatId,
+              status: 'DRAFT_CREATED',
+              whatsappSummary:
+                '🧤 *Screenshot statistik kiper terdeteksi* — sudah tercatat manual oleh panitia.\n\n' +
+                'ℹ️ _Jika belum mengirim screenshot papan skor akhir pertandingan, silakan kirim juga papan skornya._',
+            };
+          }
           return {
             sessionId,
             fixtureId,
@@ -225,6 +250,17 @@ export async function processClaimedBatch(
         });
 
       if (isGoalkeeperDetected) {
+        if (isManualGk) {
+          return {
+            sessionId,
+            fixtureId,
+            targetChatId,
+            status: 'DRAFT_CREATED',
+            whatsappSummary:
+              '🧤 *Screenshot statistik kiper terdeteksi* — sudah tercatat manual oleh panitia.\n\n' +
+              'ℹ️ _Jika belum mengirim screenshot papan skor akhir pertandingan, silakan kirim juga papan skornya._',
+          };
+        }
         return {
           sessionId,
           fixtureId,
@@ -547,26 +583,14 @@ export async function processClaimedBatch(
 
     // --- Goalkeeper Extraction, Caption Matching & Quota Validation (FIX-GK-001, FIX-GK-002) ---
     // 1. Determine series format and expected GK screenshots (FR-GK-007)
-    const seriesRes = await db.execute({
-      sql: `SELECT s.format, s.target_wins, f.stage
-            FROM fixtures f
-            LEFT JOIN series s ON s.fixture_id = f.id
-            WHERE f.id = ? LIMIT 1`,
-      args: [fixtureId],
-    });
-
     let expectedGkCount = 0;
     let seriesFormat: string | null = null;
     let isKnockoutSeries = false;
 
-    // Catatan: Verifikasi bukti screenshot kiper ditangguhkan sementara jika SUSPEND_GOALKEEPER aktif
-    const isGkSuspended = process.env.SUSPEND_GOALKEEPER === 'true';
-
-    if (seriesRes.rows.length > 0) {
-      const sRow = seriesRes.rows[0];
-      const stage = String(sRow.stage || '');
-      seriesFormat = sRow.format ? String(sRow.format) : null;
-      if (!isGkSuspended) {
+    if (seriesRow) {
+      const stage = String(seriesRow.stage || '');
+      seriesFormat = seriesRow.format ? String(seriesRow.format) : null;
+      if (!isGkSuspended && !isManualGk) {
         if (seriesFormat === 'BO3') {
           expectedGkCount = 2; // BO3 winner won 2 games -> exactly 2 GK screenshots required
           isKnockoutSeries = true;
@@ -612,7 +636,7 @@ export async function processClaimedBatch(
 
     const gkSavesByNickname = new Map<string, number>();
 
-    if (gkExtractor && gkDetailAssets.length > 0) {
+    if (gkExtractor && !isManualGk && !isGkSuspended && gkDetailAssets.length > 0) {
       for (const gkAsset of gkDetailAssets) {
         try {
           const gkResult = await gkExtractor.extract({
@@ -675,9 +699,9 @@ export async function processClaimedBatch(
       roster: Player[],
       opponentScore: number
     ) => {
-      // When GK is suspended by tournament rules, scoreboard's 4 outfield players are accepted as complete
-      // without injecting a phantom goalkeeper into the match report.
-      if (isGkSuspended && players.length >= 4) return players;
+      // When GK is suspended or tracked manually by organizers, scoreboard's 4 outfield players are
+      // accepted as complete without injecting a phantom goalkeeper into the match report.
+      if ((isGkSuspended || isManualGk) && players.length >= 4) return players;
       if (players.length >= 5) return players;
       const gk = roster.find((p) => p.position === 'GOALKEEPER') ||
         roster.find((p) => !players.some((pl) => pl.nickname_raw === p.nickname_raw));
@@ -732,9 +756,15 @@ export async function processClaimedBatch(
       validation.warnings.push(...gkWarnings);
     }
     if (gkDetailAssets.length > 0) {
-      validation.warnings.push(
-        'ℹ️ Foto kiper diabaikan karena penghargaan Best Goalkeeper ditangguhkan oleh panitia untuk season ini.'
-      );
+      if (isManualGk) {
+        validation.warnings.push(
+          '🧤 Screenshot statistik kiper terdeteksi — sudah tercatat manual oleh panitia.'
+        );
+      } else if (isGkSuspended) {
+        validation.warnings.push(
+          'ℹ️ Foto kiper diabaikan karena penghargaan Best Goalkeeper ditangguhkan oleh panitia untuk season ini.'
+        );
+      }
     }
 
     // If Knockout BO3/BO5 GK screenshot count is deficient, flag as NEEDS_CORRECTION

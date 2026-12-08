@@ -399,4 +399,105 @@ describe('Evidence media download guards (B-2)', () => {
       delete process.env.SUSPEND_GOALKEEPER;
     }
   });
+
+  it('in AVOID_CITY manual GK mode, BO3 accepts 4 outfield players without requiring GK quotes and notes GK screenshots as recorded manually', async () => {
+    const now = new Date().toISOString();
+    await db.execute({
+      sql: `UPDATE tournaments SET config_json = ? WHERE id = ?`,
+      args: [JSON.stringify({ format: 'AVOID_CITY', game_duration_minutes: 7, grace_period_minutes: 5 }), tournamentId],
+    });
+    await db.execute({
+      sql: `UPDATE fixtures SET stage = 'KNOCKOUT', round_code = 'SEMIFINAL' WHERE id = ?`,
+      args: [fixtureId],
+    });
+    await db.execute({
+      sql: `INSERT INTO series (id, fixture_id, format, target_wins, team_a_game_wins, team_b_game_wins, status, created_at, updated_at)
+            VALUES ('ser-ac-bo3', ?, 'BO3', 2, 0, 0, 'IN_PROGRESS', ?, ?)`,
+      args: [fixtureId, now, now],
+    });
+
+    await createSessionWithAssets(['msg-ac-score', 'msg-ac-gk'], teamAId);
+    const batch = await claimDebounceBatch(db, 'test-worker-ac-manual-gk', 30_000);
+    expect(batch).toBeTruthy();
+
+    const fourPlayerPayload = {
+      raw_extraction: {},
+      summary_data: {
+        team_a_score: 3,
+        team_b_score: 1,
+        team_a_players: [
+          { nickname_raw: 'RAPlayer2', rating: 7.0, goals: 1, assists: 1, passes: 8, defense: 1 },
+          { nickname_raw: 'RAPlayer3', rating: 6.5, goals: 1, assists: 1, passes: 7, defense: 3 },
+          { nickname_raw: 'RAPlayer4', rating: 6.0, goals: 1, assists: 0, passes: 6, defense: 2 },
+          { nickname_raw: 'RAPlayer5', rating: 5.5, goals: 0, assists: 0, passes: 5, defense: 1 },
+        ],
+        team_b_players: [
+          { nickname_raw: 'RBPlayer2', rating: 7.0, goals: 1, assists: 0, passes: 8, defense: 2 },
+          { nickname_raw: 'RBPlayer3', rating: 6.5, goals: 0, assists: 1, passes: 7, defense: 2 },
+          { nickname_raw: 'RBPlayer4', rating: 6.0, goals: 0, assists: 0, passes: 6, defense: 1 },
+          { nickname_raw: 'RBPlayer5', rating: 5.0, goals: 0, assists: 0, passes: 5, defense: 2 },
+        ],
+      },
+    };
+
+    const classifyMock = vi.fn(async (input: { base64: string }) => {
+      // First image -> scoreboard, second image -> GK detail screenshot
+      if (classifyMock.mock.calls.length === 1) {
+        return {
+          screen_type: 'MAIN_MATCH_SUMMARY',
+          confidence: 0.95,
+          reason: 'Scoreboard',
+          visual_features: ['scoreboard'],
+          uncertainties: [],
+        };
+      }
+      void input;
+      return {
+        screen_type: 'INDIVIDUAL_PLAYER_DETAIL',
+        confidence: 0.95,
+        reason: 'Goalkeeper detail stats',
+        visual_features: ['gk'],
+        uncertainties: [],
+      };
+    });
+
+    const deps = buildDeps({
+      mediaClient: createStubMediaClient({ allowRemoteId: () => true }),
+      classifyMock,
+      extractMock: vi.fn(async () => fourPlayerPayload),
+    });
+
+    const res = await processClaimedBatch(deps, batch!);
+    expect(res.status).toBe('DRAFT_CREATED');
+    expect(res.draftVersion?.status).toBe('PENDING_APPROVAL');
+    expect(res.whatsappSummary).toContain('sudah tercatat manual oleh panitia');
+    expect(res.whatsappSummary).not.toContain('ditangguhkan');
+    expect(res.whatsappSummary).not.toContain('Bukti kiper belum lengkap');
+  });
+
+  it('in AVOID_CITY manual GK mode, standalone GK screenshot replies as recorded manually instead of suspended', async () => {
+    await db.execute({
+      sql: `UPDATE tournaments SET config_json = ? WHERE id = ?`,
+      args: [JSON.stringify({ format: 'AVOID_CITY', game_duration_minutes: 7, grace_period_minutes: 5 }), tournamentId],
+    });
+    await createSessionWithAssets(['msg-ac-only-gk'], teamAId);
+    const batch = await claimDebounceBatch(db, 'test-worker-ac-only-gk', 30_000);
+    expect(batch).toBeTruthy();
+
+    const deps = buildDeps({
+      mediaClient: createStubMediaClient({ allowRemoteId: () => true }),
+      classifyMock: vi.fn(async () => ({
+        screen_type: 'INDIVIDUAL_PLAYER_DETAIL',
+        confidence: 0.95,
+        reason: 'Standalone GK stats',
+        visual_features: ['gk'],
+        uncertainties: [],
+      })),
+    });
+
+    const res = await processClaimedBatch(deps, batch!);
+    expect(res.status).toBe('DRAFT_CREATED');
+    expect(res.whatsappSummary).toContain('sudah tercatat manual oleh panitia');
+    expect(res.whatsappSummary).not.toContain('ditangguhkan');
+  });
 });

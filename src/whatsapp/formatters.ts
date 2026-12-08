@@ -329,7 +329,7 @@ export function formatDrawCompletedSummary(
 export function formatAwardsAnnouncement(
   tournamentTitle: string,
   awards: TournamentAwardsSummary,
-  options?: { suspendGoalkeeper?: boolean }
+  options?: { suspendGoalkeeper?: boolean; manualGoalkeeper?: boolean }
 ): string {
   const lines: string[] = [];
   lines.push(`🏆 *PENGHARGAAN INDIVIDU — ${tournamentTitle.toUpperCase()}* 🏆`);
@@ -352,9 +352,13 @@ export function formatAwardsAnnouncement(
   // 4. Best Winning Goalkeeper (Team Award representing GK saves)
   // Catatan: Dinonaktifkan/ditangguhkan sementara selama turnamen atas instruksi panitia jika SUSPEND_GOALKEEPER aktif
   const isGkSuspended = options?.suspendGoalkeeper ?? (process.env.SUSPEND_GOALKEEPER === 'true');
+  const isManualGk = !isGkSuspended && (options?.manualGoalkeeper ?? (process.env.MANUAL_GOALKEEPER === 'true'));
   if (isGkSuspended) {
     lines.push('🧤 *BEST WINNING GOALKEEPER* (Kiper Terbaik)');
     lines.push('_(Status: Kategori penghargaan kiper ditangguhkan sementara oleh panitia turnamen)_');
+  } else if (isManualGk && awards.bestWinningGoalkeeper.winners.length === 0) {
+    lines.push('🧤 *BEST WINNING GOALKEEPER* (Kiper Terbaik)');
+    lines.push('_(Menunggu rekap manual statistik kiper oleh panitia — diperbarui tiap pukul 22.00 WIB)_');
   } else {
     lines.push(
       formatAwardSection(
@@ -363,7 +367,9 @@ export function formatAwardsAnnouncement(
         'Saves',
         {
           isTeamAward: true,
-          teamAwardNote: 'Penghargaan kiper dianugerahkan kepada Tim mewakili seluruh rotasi kiper',
+          teamAwardNote: isManualGk
+            ? 'Statistik kiper direkap manual oleh panitia tiap pukul 22.00 WIB'
+            : 'Penghargaan kiper dianugerahkan kepada Tim mewakili seluruh rotasi kiper',
         }
       )
     );

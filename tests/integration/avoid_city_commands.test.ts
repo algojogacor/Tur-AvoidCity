@@ -267,6 +267,8 @@ describe('Avoid City WhatsApp commands (AVOID_CITY mode)', () => {
     expect(res.replyText).toContain('19.00–22.00 WIB');
     expect(res.replyText).toContain('Rp 12.000');
     expect(res.replyText).toContain('BO3');
+    expect(res.replyText).toContain('sudah tercatat manual');
+    expect(res.replyText).toContain('tidak perlu kirim screenshot');
     expect(res.replyText).toContain('0813-7274-7250');
     expect(res.replyText).not.toContain('10 menit');
     expect(res.replyText).not.toContain('BO5');
@@ -306,5 +308,53 @@ describe('Avoid City WhatsApp commands (AVOID_CITY mode)', () => {
     const res = await app.handleInboundMessage(createTextMessage(regularUserJid, centralGroupJid, '!standings X'));
     expect(res.commandResult?.success).toBe(false);
     expect(res.replyText).toContain('Belum ada grup');
+  });
+
+  it('!setgk records manual GK saves for a completed match and reflects the exact count in !awards', async () => {
+    const tournamentId = await createAvoidCityTournament();
+    const teamAId = await seedVerifiedTeam(tournamentId, 'HELIX MOONBREAKER');
+    const teamBId = await seedVerifiedTeam(tournamentId, 'ASTRA LUMINA');
+    const now = new Date().toISOString();
+
+    const gkId = randomUUID();
+    await db.execute({
+      sql: `INSERT INTO players (id, tournament_id, team_id, nickname_raw, nickname_nfc, nickname_search_key, position, roster_slot, roster_type, status, created_at, updated_at)
+            VALUES (?, ?, ?, 'HXㆍMazino', 'HXㆍMazino', 'hxmazino', 'GOALKEEPER', 1, 'STARTER', 'ACTIVE', ?, ?)`,
+      args: [gkId, tournamentId, teamAId, now, now],
+    });
+    const fixtureId = randomUUID();
+    const gameId = randomUUID();
+    await db.execute({
+      sql: `INSERT INTO fixtures (id, tournament_id, stage, group_id, round_code, team_a_id, team_b_id, left_side_team_id, scheduled_at, timezone, host_team_id, host_assignment_reason, status, created_at, updated_at)
+            VALUES (?, ?, 'KNOCKOUT', NULL, 'ROUND_OF_24', ?, ?, ?, ?, 'Asia/Jakarta', ?, 'DEFAULT_LEFT_SIDE', 'COMPLETED', ?, ?)`,
+      args: [fixtureId, tournamentId, teamAId, teamBId, teamAId, now, teamAId, now, now],
+    });
+    await db.execute({
+      sql: `INSERT INTO games (id, fixture_id, series_id, game_number, status, team_a_score, team_b_score, winner_team_id, is_draw, is_walkover, walkover_type, evidence_status, created_at, updated_at)
+            VALUES (?, ?, NULL, 1, 'COMPLETED', 3, 1, ?, 0, 0, 'NONE', 'VERIFIED', ?, ?)`,
+      args: [gameId, fixtureId, teamAId, now, now],
+    });
+
+    const app = createApp({ db, organizerPhone, centralGroupJid });
+
+    // Before !setgk, !awards shows the manual 22:00 recap placeholder for GK.
+    const beforeAwards = await app.handleInboundMessage(createTextMessage(regularUserJid, centralGroupJid, '!awards'));
+    expect(beforeAwards.replyText).toContain('Menunggu rekap manual statistik kiper');
+
+    // Non-organizer cannot run !setgk.
+    const denied = await app.handleInboundMessage(createTextMessage(regularUserJid, centralGroupJid, '!setgk Mazino 9'));
+    expect(denied.commandResult?.success).toBe(false);
+
+    // Organizer records 9 saves for Mazino.
+    const setRes = await app.handleInboundMessage(createTextMessage(organizerJid, centralGroupJid, '!setgk Mazino 9'));
+    expect(setRes.commandResult?.success).toBe(true);
+    expect(setRes.replyText).toContain('HXㆍMazino');
+    expect(setRes.replyText).toContain('9 Saves');
+
+    // !awards now renders the exact GK saves figure.
+    const afterAwards = await app.handleInboundMessage(createTextMessage(regularUserJid, centralGroupJid, '!awards'));
+    expect(afterAwards.commandResult?.success).toBe(true);
+    expect(afterAwards.replyText).toContain('HXㆍMazino');
+    expect(afterAwards.replyText).toContain('9 Saves');
   });
 });

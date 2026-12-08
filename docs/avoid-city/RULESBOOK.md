@@ -77,8 +77,9 @@
 3. **Remake / Error Game:**
    * Jika terjadi *bug loading* atau error sistem game murni dalam **1 MENIT pertama**, pertandingan dapat diulang dengan bukti screenshot valid.
    * Gangguan jaringan/koneksi pribadi maupun kendala *device* pemain **tidak termasuk** alasan *remake*.
-4. **Pelaporan Skor (AI Score Verification):**
-   * Setelah match selesai, perwakilan tim pemenang (atau salah satu tim) **wajib mengirimkan screenshot papan skor akhir yang jelas** ke grup WA peserta dengan format keterangan:
+4. **Pelaporan Skor & Statistik Kiper:**
+   * **Babak 24, 12, & 6 Besar:** Setelah match selesai, perwakilan tim pemenang (atau salah satu tim) **wajib mengirimkan screenshot papan skor akhir yang jelas** ke grup WA peserta dengan format keterangan:
      `[Babak/Grup] Nama Tim A (Skor) vs (Skor) Nama Tim B`
-   * Rekap skor, pencetak gol, dan update klasemen akan diproses dan diverifikasi melalui sistem AI panitia.
+   * Rekap skor, gol, assist, dan defense diproses otomatis oleh sistem AI panitia. Untuk **statistik kiper (saves)** dihitung manual oleh panitia setiap pukul **22.00 WIB** (jika peserta melampirkan screenshot kiper, AI akan menandai sudah tercatat manual oleh panitia).
+   * **Babak Semifinal, 3rd Place & Grand Final (Live Stream):** Karena pertandingan disiarkan langsung dengan panitia di dalam room, **peserta tidak perlu mengirim screenshot skor maupun kiper** — seluruh hasil dan statistik langsung dicatat oleh panitia.
 5. **Keputusan Panitia:** Segala hal di luar ketentuan di atas yang bersifat situasional atau *force majeure* diputuskan secara adil oleh Manajemen Avoid dan bersifat final.

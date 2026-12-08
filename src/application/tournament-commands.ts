@@ -577,9 +577,214 @@ export function registerTournamentCommands(
       const tournamentId = String(res.rows[0][0]);
       const tournamentName = String(res.rows[0][1]);
       const awards = await calculateTournamentAwards(db, tournamentId);
-      const text = formatAwardsAnnouncement(tournamentName, awards);
+      const manualGoalkeeper = (await checkAvoidCityMode()) || process.env.MANUAL_GOALKEEPER === 'true';
+      const text = formatAwardsAnnouncement(tournamentName, awards, { manualGoalkeeper });
       return { success: true, responseText: text };
     },
+  });
+
+  // !setgk / !gkstats [fixture_atau_game_id] <nickname_atau_tim> <saves>
+  const setGkHandler = async (ctx: CommandContext) => {
+    const rawArgs = ctx.args.join(' ').trim();
+    const parts = rawArgs.split(/\s+/).filter(Boolean);
+    if (parts.length < 2) {
+      return {
+        success: false,
+        responseText:
+          `⚠️ *Format !setgk:*\n` +
+          `• \`!setgk <nickname_kiper> <saves>\` _(update laga selesai terakhir timnya)_\n` +
+          `• \`!setgk <nama_tim> <saves>\` _(otomatis pilih kiper utama tim)_\n` +
+          `• \`!setgk <fixture_id> <nickname_kiper> <saves>\` _(target laga spesifik)_`,
+      };
+    }
+
+    const savesToken = parts[parts.length - 1]!;
+    if (!/^\d+$/.test(savesToken)) {
+      return { success: false, responseText: '⚠️ Jumlah saves harus berupa angka bulat >= 0 (contoh: `!setgk Mazino 8`).' };
+    }
+    const saves = Number(savesToken);
+
+    const tRes = await db.execute(
+      "SELECT id, name FROM tournaments WHERE status NOT IN ('COMPLETED', 'ARCHIVED') ORDER BY created_at DESC LIMIT 1"
+    );
+    const activeTourney = tRes.rows.length > 0
+      ? tRes.rows[0]!
+      : (await db.execute('SELECT id, name FROM tournaments ORDER BY created_at DESC LIMIT 1')).rows[0];
+    if (!activeTourney) {
+      return { success: false, responseText: '⚠️ Belum ada turnamen yang terdaftar di sistem.' };
+    }
+    const tournamentId = String(activeTourney.id ?? activeTourney[0]);
+
+    // Check whether the first arg explicitly names a fixture/game id (only when >= 3 tokens).
+    let explicitMatchId: string | null = null;
+    let targetTokens = parts.slice(0, -1);
+    if (targetTokens.length >= 2) {
+      const candidateId = targetTokens[0]!;
+      const idCheck = await db.execute({
+        sql: `SELECT g.id FROM games g JOIN fixtures f ON f.id = g.fixture_id
+              WHERE f.tournament_id = ? AND (f.id = ? OR g.id = ?) AND g.status = 'COMPLETED' AND g.is_walkover = 0
+              LIMIT 1`,
+        args: [tournamentId, candidateId, candidateId],
+      });
+      if (idCheck.rows.length > 0) {
+        explicitMatchId = candidateId;
+        targetTokens = targetTokens.slice(1);
+      }
+    }
+
+    const targetQuery = targetTokens.join(' ').trim();
+    const normKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const targetKey = normKey(targetQuery);
+
+    const playersRes = await db.execute({
+      sql: `SELECT p.id, p.team_id, p.nickname_raw, p.position, t.team_name, t.team_code
+            FROM players p
+            JOIN teams t ON t.id = p.team_id
+            WHERE p.tournament_id = ? AND p.status IN ('ACTIVE', 'REPLACED')`,
+      args: [tournamentId],
+    });
+    const rows = playersRes.rows as unknown as Array<Record<string, unknown>>;
+    const exactPlayer = rows.find(
+      (r) => String(r.nickname_raw).toLowerCase() === targetQuery.toLowerCase() || (targetKey && normKey(String(r.nickname_raw)) === targetKey)
+    );
+    const partialPlayers = exactPlayer
+      ? [exactPlayer]
+      : rows.filter((r) => normKey(String(r.nickname_raw)).includes(targetKey) && targetKey.length >= 3);
+
+    let chosenPlayer: Record<string, unknown> | undefined = exactPlayer ?? (partialPlayers.length === 1 ? partialPlayers[0] : undefined);
+    if (!chosenPlayer) {
+      // Fallback: match by team name or team code and pick the team's GOALKEEPER.
+      const teamPlayers = rows.filter(
+        (r) =>
+          String(r.team_name).toLowerCase() === targetQuery.toLowerCase() ||
+          String(r.team_code ?? '').toLowerCase() === targetQuery.toLowerCase() ||
+          (targetKey.length >= 3 && normKey(String(r.team_name)).includes(targetKey))
+      );
+      const teamGks = teamPlayers.filter((r) => String(r.position) === 'GOALKEEPER');
+      if (teamGks.length === 1) {
+        chosenPlayer = teamGks[0];
+      } else if (teamGks.length > 1) {
+        return {
+          success: false,
+          responseText: `⚠️ Tim memiliki lebih dari satu kiper (${teamGks.map((g) => String(g.nickname_raw)).join(', ')}). Sebutkan nickname kiper secara spesifik.`,
+        };
+      } else if (partialPlayers.length > 1) {
+        return {
+          success: false,
+          responseText: `⚠️ Nama "${targetQuery}" cocok ke beberapa pemain (${partialPlayers.map((p) => String(p.nickname_raw)).join(', ')}). Gunakan nickname yang lebih spesifik.`,
+        };
+      }
+    }
+
+    if (!chosenPlayer) {
+      return { success: false, responseText: `⚠️ Pemain atau tim "${targetQuery}" tidak ditemukan di roster aktif.` };
+    }
+
+    const playerId = String(chosenPlayer.id);
+    const teamId = String(chosenPlayer.team_id);
+    const nicknameRaw = String(chosenPlayer.nickname_raw);
+    const teamName = String(chosenPlayer.team_name);
+
+    const gameSql = explicitMatchId
+      ? `SELECT g.id AS game_id, g.fixture_id, g.game_number, g.team_a_score, g.team_b_score
+         FROM games g JOIN fixtures f ON f.id = g.fixture_id
+         WHERE f.tournament_id = ? AND (f.team_a_id = ? OR f.team_b_id = ?)
+           AND (f.id = ? OR g.id = ?) AND g.status = 'COMPLETED' AND g.is_walkover = 0
+         ORDER BY g.game_number DESC LIMIT 1`
+      : `SELECT g.id AS game_id, g.fixture_id, g.game_number, g.team_a_score, g.team_b_score
+         FROM games g JOIN fixtures f ON f.id = g.fixture_id
+         WHERE f.tournament_id = ? AND (f.team_a_id = ? OR f.team_b_id = ?)
+           AND g.status = 'COMPLETED' AND g.is_walkover = 0
+         ORDER BY g.updated_at DESC, g.created_at DESC LIMIT 1`;
+
+    const gameRes = await db.execute({
+      sql: gameSql,
+      args: explicitMatchId ? [tournamentId, teamId, teamId, explicitMatchId, explicitMatchId] : [tournamentId, teamId, teamId],
+    });
+    if (gameRes.rows.length === 0) {
+      return {
+        success: false,
+        responseText: `⚠️ Tim *${teamName}* belum memiliki pertandingan selesai (non-WO) di database untuk dicatat saves kipernya.`,
+      };
+    }
+
+    const gRow = gameRes.rows[0] as unknown as Record<string, unknown>;
+    const gameId = String(gRow.game_id);
+    const fixtureId = String(gRow.fixture_id);
+    const now = new Date().toISOString();
+
+    // Ensure a valid source_report_version_id exists for the fixture.
+    let reportVersionId = '';
+    const rvRes = await db.execute({
+      sql: 'SELECT id FROM report_versions WHERE fixture_id = ? ORDER BY version_number DESC LIMIT 1',
+      args: [fixtureId],
+    });
+    if (rvRes.rows.length > 0) {
+      reportVersionId = String(rvRes.rows[0]!.id ?? rvRes.rows[0]![0]);
+    } else {
+      const sessionId = randomUUID();
+      reportVersionId = randomUUID();
+      await db.execute({
+        sql: `INSERT INTO report_sessions (id, fixture_id, game_id, submitting_team_id, status, last_message_at, debounce_due_at, session_expires_at, created_at, updated_at)
+              VALUES (?, ?, ?, ?, 'DRAFT_READY', ?, ?, ?, ?, ?)`,
+        args: [sessionId, fixtureId, gameId, teamId, now, now, now, now, now],
+      });
+      await db.execute({
+        sql: `INSERT INTO report_versions (id, report_session_id, fixture_id, version_number, status, extraction_json, validated_data_json, provenance, created_by, created_at)
+              VALUES (?, ?, ?, 1, 'LOCKED', '{}', '{}', 'MANUAL_ENTRY', 'organizer_setgk', ?)`,
+        args: [reportVersionId, sessionId, fixtureId, now],
+      });
+    }
+
+    await db.execute({
+      sql: `INSERT INTO player_game_stats (
+              id, game_id, player_id, team_id, rating, goals, assists, passes, defense_raw,
+              goalkeeper_saves, source_report_version_id, is_award_eligible, created_at
+            ) VALUES (?, ?, ?, ?, NULL, 0, 0, 0, 0, ?, ?, 1, ?)
+            ON CONFLICT(game_id, player_id) DO UPDATE SET
+              goalkeeper_saves = excluded.goalkeeper_saves,
+              is_award_eligible = 1`,
+      args: [randomUUID(), gameId, playerId, teamId, saves, reportVersionId, now],
+    });
+
+    const totalRes = await db.execute({
+      sql: `SELECT SUM(CASE WHEN pgs.is_award_eligible = 1 THEN COALESCE(pgs.goalkeeper_saves, 0) ELSE 0 END) AS total_saves,
+                   COUNT(pgs.id) AS games_count
+            FROM player_game_stats pgs
+            JOIN games g ON g.id = pgs.game_id
+            WHERE pgs.player_id = ? AND g.status = 'COMPLETED' AND g.is_walkover = 0`,
+      args: [playerId],
+    });
+    const totalSaves = Number((totalRes.rows[0] as Record<string, unknown> | undefined)?.total_saves ?? saves);
+    const gamesCount = Number((totalRes.rows[0] as Record<string, unknown> | undefined)?.games_count ?? 1);
+
+    return {
+      success: true,
+      responseText:
+        `🧤 *Statistik Kiper Dicatat Manual*\n` +
+        `• Kiper: *${nicknameRaw}* (*${teamName}*)\n` +
+        `• Saves Game #${Number(gRow.game_number ?? 1)} (${Number(gRow.team_a_score ?? 0)}–${Number(gRow.team_b_score ?? 0)}): *${saves} Saves*\n` +
+        `• Total Turnamen saat ini: *${totalSaves} Saves* (${gamesCount} laga)\n` +
+        `💡 _Ketik *!awards* untuk melihat klasemen penghargaan terbaru._`,
+    };
+  };
+
+  router.registerCommand({
+    command: 'setgk',
+    requiredRole: 'ORGANIZER',
+    allowedInDm: true,
+    allowedInGroup: true,
+    description: 'Mencatat/memperbarui statistik saves kiper secara manual untuk !awards',
+    handler: setGkHandler,
+  });
+
+  router.registerCommand({
+    command: 'gkstats',
+    requiredRole: 'ORGANIZER',
+    allowedInDm: true,
+    allowedInGroup: true,
+    description: 'Alias untuk !setgk',
+    handler: setGkHandler,
   });
 
   // =========================================================================
@@ -2379,9 +2584,10 @@ export function registerTournamentCommands(
           `   • Melewati itu tanpa konfirmasi sah, lawan berhak klaim WO dengan bukti screenshot lobi + chat pemanggilan.`,
           `   • Pemenang WO tercatat menang *3–0*.`,
           ``,
-          `6. 📸 *Pelaporan Skor:*`,
-          `   • Kirim *screenshot papan skor akhir* ke grup WA dengan caption *[Babak/Grup] Tim A (Skor) vs (Skor) Tim B*.`,
-          `   • Rekap skor & klasemen diproses otomatis oleh sistem AI panitia.`,
+          `6. 📸 *Pelaporan Skor & Stats Kiper:*`,
+          `   • *24, 12 & 6 Besar:* Kirim *screenshot papan skor akhir* ke grup WA dengan caption *[Babak/Grup] Tim A (Skor) vs (Skor) Tim B*.`,
+          `   • *Statistik Kiper:* Dihitung manual oleh panitia tiap pukul *22.00 WIB* (bila melampirkan SS kiper, AI akan menandai sudah tercatat manual).`,
+          `   • *Semifinal, 3rd Place & Grand Final (Live Stream):* Peserta *tidak perlu kirim screenshot* karena seluruh skor & statistik dicatat langsung oleh panitia.`,
           `──────────────────────────────`,
           `💰 *Prizepool:* Total Rp 300.000 (Juara 1 Rp 150.000 • Juara 2 Rp 90.000 • Juara 3 Rp 60.000)`,
           `   • _Penyesuaian Kuota:_ Prizepool Rp 300.000 berlaku untuk 24 tim penuh. Jika peserta di bawah 24 tim, total hadiah disesuaikan berkurang sebesar Rp 12.000 per slot kosong (contoh: jika hanya 20 tim, hadiah turun Rp 48.000 menjadi Rp 252.000).`,
