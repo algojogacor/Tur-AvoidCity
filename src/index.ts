@@ -643,7 +643,7 @@ export class FlashPeakApp {
       // 7. Roster / Susunan Pemain (e.g. "!siapa pemain singa fc", "!siapa kiper tim X", "!susunan pemain garuda")
       if (/(roster|susunan pemain|daftar pemain|lineup|pemain|kiper)/i.test(normQuery)) {
         const isQuery = /^(?:siapa|apa|cek|lihat|tampilkan|info)\b/i.test(normQuery);
-        const isReg = !isQuery && /(?:gk:|kiper:|inti:|cadangan:)/i.test(normQuery);
+        const isReg = !isQuery && /(?:gk|kiper|penjaga\s*gawang|pemain\s*inti|inti:|cadangan)/i.test(normQuery);
         let rosterArg = textAfterPrefix;
         if (!isReg) {
           const teamMatch = normQuery.match(/(?:tim|roster|pemain|kiper)\s+(?:tim\s+)?([a-zA-Z0-9\s]+)/i);

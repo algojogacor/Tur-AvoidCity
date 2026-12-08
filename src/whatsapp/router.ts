@@ -397,8 +397,7 @@ export class CommandRouter {
 
         const available: string[] = [];
         for (const [cmd, def] of this.commands.entries()) {
-          if (aliasNames.has(cmd)) continue;
-          if (isAvoidCityHelp && avoidCityHidden.has(cmd)) continue;
+          if (isAvoidCityHelp && (aliasNames.has(cmd) || avoidCityHidden.has(cmd))) continue;
           if (def.requiredRole === 'ORGANIZER' && ctx.role !== 'ORGANIZER') continue;
           if (def.requiredRole === 'DELEGATE' && ctx.role === 'UNKNOWN') continue;
           available.push(`• *!${cmd}* — ${def.description || 'Tidak ada deskripsi'}`);
