@@ -127,7 +127,7 @@ export interface FlashPeakAppConfig {
 
 export interface InboundHandlingResult {
   handled: boolean;
-  type: 'COMMAND' | 'ONBOARDING' | 'CORRECTION' | 'EVIDENCE' | 'WO_CLAIM' | 'UNKNOWN';
+  type: 'COMMAND' | 'ONBOARDING' | 'CORRECTION' | 'EVIDENCE' | 'WO_CLAIM' | 'AI_CHAT' | 'UNKNOWN';
   commandResult?: CommandResult;
   session?: ReportSession;
   draftVersion?: ReportVersion;
@@ -412,6 +412,34 @@ export class FlashPeakApp {
           mentions: koRes.mentions,
         };
       }
+    }
+
+    // 0.5 Min Avo mention routing (AVOID_CITY persona): a plain TEXT message
+    // (not a '!' command) that mentions "Min Avo" is answered by the !ai chat
+    // persona. The persona itself resolves per active tournament format
+    // (Min Avo for Avoid City, Omak Peak for Gojiha), so the mention gate is
+    // neutral about which persona replies.
+    if (
+      !rawMsgText.startsWith('!') &&
+      message.message_type === 'TEXT' &&
+      /\bmin\s*avo\b/i.test(rawMsgText) &&
+      this.omakPeak
+    ) {
+      const stripped = rawMsgText.replace(/\bmin\s*avo\b[:,]?\s*/i, '').trim();
+      const question = stripped.length >= 3 ? stripped : 'kenalan dong, kamu siapa?';
+      const aiRes = await this.omakPeak.handleAiCommand(
+        message.sender_raw_address,
+        question,
+        message.chat_id,
+        message.push_name || undefined
+      );
+      const mentions = aiRes.mentions && aiRes.mentions.length > 0 ? aiRes.mentions : undefined;
+      return {
+        handled: true,
+        type: 'AI_CHAT',
+        replyText: aiRes.replyText,
+        mentions,
+      };
     }
 
     // 1. Command Router & Prefix '!' Handler

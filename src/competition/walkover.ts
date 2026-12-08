@@ -411,7 +411,7 @@ export async function handleSingleForfeit(
     throw new Error(`Knockout series not found for fixture '${fixtureId}'`);
   }
 
-  const targetWins = series.target_wins; // 2 for BO3, 3 for BO5
+  const targetWins = series.target_wins; // 1 for BO1 (Avoid City 24/12 Besar), 2 for BO3, 3 for BO5
   const teamAWins = winningTeamId === teamAId ? targetWins : 0;
   const teamBWins = winningTeamId === teamBId ? targetWins : 0;
 

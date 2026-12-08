@@ -66,7 +66,7 @@ export interface KoEvidenceOutcome {
     | 'DUPLICATE';          // same slot, same score already recorded (idempotent resend)
   gameNumber: number;
   seriesScore: { team_a: number; team_b: number };
-  seriesFormat: 'BO3' | 'BO5';
+  seriesFormat: 'BO1' | 'BO3' | 'BO5';
   targetWins: number;
   winnerTeamId: string | null;
   nextGameNumber: number | null;
@@ -140,7 +140,7 @@ export async function getKoSeriesContext(
   teamAName: string;
   teamBName: string;
   roundCode: string;
-  format: 'BO3' | 'BO5';
+  format: 'BO1' | 'BO3' | 'BO5';
   targetWins: number;
   status: string;
   gameWinsA: number;
@@ -171,7 +171,7 @@ export async function getKoSeriesContext(
     teamAName: String(r.team_a_name),
     teamBName: String(r.team_b_name),
     roundCode: String(r.round_code || ''),
-    format: (String(r.format) as 'BO3' | 'BO5'),
+    format: (String(r.format) as 'BO1' | 'BO3' | 'BO5'),
     targetWins: Number(r.target_wins),
     status: String(r.status),
     gameWinsA: Number(r.team_a_game_wins),

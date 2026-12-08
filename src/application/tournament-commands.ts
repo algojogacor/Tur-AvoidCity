@@ -34,6 +34,15 @@ import {
   type KnockoutMatchPair,
 } from '../competition/fixtures.js';
 import {
+  advanceAvoidCityPhase,
+  isAvoidCityMode,
+  prepareAvoidCity24Besar,
+  resolveMiniGroupTie,
+  AVOID_CITY_META_ALGORITHMS,
+  type AvoidCityBracketDraw,
+  type AvoidCityMatchSlot,
+} from '../competition/avoid-city.js';
+import {
   recordSeriesGameResult,
   getSeriesByFixture,
   evaluateSeriesProgress,
@@ -65,6 +74,12 @@ import {
   formatKnockoutPotAnnouncement,
   formatKnockoutMatchReveal,
   formatKnockoutBracketTreeSummary,
+  formatRegisteredTeamList,
+  formatTeamRoster,
+  formatAvoidCityBracketTree,
+  formatOfficialMatchReport,
+  formatMiniGroupStandings,
+  formatSemifinalBracketTree,
   type CompletedDrawGroup,
   type FixtureScheduleDisplayItem,
 } from '../whatsapp/formatters.js';
@@ -379,6 +394,46 @@ export function registerTournamentCommands(
 ): void {
   const { db } = deps;
 
+  // =============================================================================
+  // Avoid City mode helpers (docs/avoid-city/RULESBOOK.md)
+  // =============================================================================
+
+  /** Official Avoid City admin contact for manual roster/registration requests. */
+  const AVOID_CITY_ADMIN_WA = '0895-0563-0895';
+
+  /**
+   * Polite block message for interactive participant onboarding / self-roster
+   * registration & transfer flows in AVOID_CITY mode: rosters are maintained
+   * offline via Markdown files and synced by the organizer (sync-peserta CLI),
+   * so teams are redirected to the Admin contact.
+   */
+  const avoidCityBlockMessage = (commandName: string): string => [
+    `🚫 *Maaf, perintah *!${commandName}** tidak tersedia di turnamen ini.*`,
+    ``,
+    `Pendaftaran peserta & roster *AVOID CITY TOURNAMENT S1* dikelola secara manual oleh panitia (bukan via bot).`,
+    ``,
+    `Untuk pendaftaran tim, perubahan roster, atau penggantian pemain, silakan hubungi Admin panitia:`,
+    `📲 *WA: ${AVOID_CITY_ADMIN_WA} (Arya)*`,
+    ``,
+    `Terima kasih atas pengertiannya! 🙏`,
+  ].join('\n');
+
+  /** Cached per-command check: is the ACTIVE tournament an AVOID_CITY tournament? */
+  const checkAvoidCityMode = async (): Promise<boolean> => isAvoidCityMode(db);
+
+  /** Parses an AVOID_CITY format token from !createtournament args. */
+  const parseAvoidCityFormatToken = (rawArgs: string): { format: 'GROUP_AND_KNOCKOUT' | 'AVOID_CITY'; name: string } => {
+    const tokens = rawArgs.trim().split(/\s+/).filter(Boolean);
+    const formatTokenIdx = tokens.findIndex((t) =>
+      /^(avoidcity|avoid-city|avoid_city|format=avoidcity|format=avoid-city|format=avoid_city)$/i.test(t)
+    );
+    if (formatTokenIdx === -1) {
+      return { format: 'GROUP_AND_KNOCKOUT', name: tokens.join(' ') };
+    }
+    tokens.splice(formatTokenIdx, 1);
+    return { format: 'AVOID_CITY', name: tokens.join(' ') };
+  };
+
   // !standings <group_code>
   router.registerCommand({
     command: 'standings',
@@ -418,6 +473,10 @@ export function registerTournamentCommands(
         return { success: false, responseText: '⚠️ Belum ada grup yang dibuat. Jalankan *!draw* terlebih dahulu.' };
       }
 
+      // AVOID_CITY: Mini-Grup X & Y standings (BROADCAST_TEMPLATES §5.E) with
+      // the Semifinal qualification footer and 3-way tie warning.
+      const isAvoidCity = await checkAvoidCityMode();
+
       // Single-group mode: !standings A / !standings B / etc.
       if (groupArg) {
         const row = allGroupsRes.rows.find((r: any) => String(r.group_code).toUpperCase() === groupArg);
@@ -427,6 +486,27 @@ export function registerTournamentCommands(
         }
         const groupId = String(row.id);
         const tournamentId = String(row.tournament_id);
+        if (isAvoidCity) {
+          const standings = await recalculateAndPersistGroupStandings(db, tournamentId, groupId);
+          return {
+            success: true,
+            responseText: formatMiniGroupStandings({
+              groupCode: groupArg,
+              standings: standings.map((s) => ({
+                team_name: s.team_name,
+                played: s.played,
+                wins: s.wins,
+                draws: s.draws,
+                losses: s.losses,
+                goals_for: s.goals_for,
+                goals_against: s.goals_against,
+                goal_difference: s.goal_difference,
+                points: s.points,
+                three_way_identical_tie: s.three_way_identical_tie,
+              })),
+            }),
+          };
+        }
         const standingsText = await deps.getStandingsTable(tournamentId, groupId, groupArg);
         return { success: true, responseText: standingsText };
       }
@@ -445,14 +525,39 @@ export function registerTournamentCommands(
         const r = allGroupsRes.rows[idx];
         const gid = String(r.id);
         const gcode = String(r.group_code);
-        const oneBlock = await deps.getStandingsTable(tournamentId, gid, gcode, { showFooter: false });
-        blocks.push(oneBlock);
+        if (isAvoidCity) {
+          const standings = await recalculateAndPersistGroupStandings(db, tournamentId, gid);
+          blocks.push(
+            formatMiniGroupStandings({
+              groupCode: gcode,
+              standings: standings.map((s) => ({
+                team_name: s.team_name,
+                played: s.played,
+                wins: s.wins,
+                draws: s.draws,
+                losses: s.losses,
+                goals_for: s.goals_for,
+                goals_against: s.goals_against,
+                goal_difference: s.goal_difference,
+                points: s.points,
+                three_way_identical_tie: s.three_way_identical_tie,
+              })),
+            })
+          );
+        } else {
+          const oneBlock = await deps.getStandingsTable(tournamentId, gid, gcode, { showFooter: false });
+          blocks.push(oneBlock);
+        }
         if (idx < allGroupsRes.rows.length - 1) {
           blocks.push('──────────────────────────────');
         }
       }
       blocks.push('');
-      blocks.push('💡 _Keterangan: Top 2 tim tiap grup lolos ke Babak Knockout._');
+      blocks.push(
+        isAvoidCity
+          ? '💡 _Keterangan: Juara & Runner-up tiap Mini-Grup lolos ke Semifinal (silang antar grup)._'
+          : '💡 _Keterangan: Top 2 tim tiap grup lolos ke Babak Knockout._'
+      );
       return { success: true, responseText: blocks.join('\n') };
     },
   });
@@ -476,6 +581,265 @@ export function registerTournamentCommands(
       return { success: true, responseText: text };
     },
   });
+
+  // =========================================================================
+  // !bagan — Avoid City bracket viewer (24 Besar / 12 Besar trees, Mini-Grup
+  // standings, and the SF / 3rd Place / Grand Final tree per §5.C & §5.F).
+  // =========================================================================
+  router.registerCommand({
+    command: 'bagan',
+    requiredRole: 'ANY',
+    allowedInDm: true,
+    allowedInGroup: true,
+    description: 'Melihat bagan bracket Avoid City (24/12 Besar, Mini-Grup, Semifinal & Final) beserta status live',
+    handler: async (ctx: CommandContext) => {
+      const tRes = await db.execute(`
+        SELECT id, name, config_json FROM tournaments
+        WHERE status NOT IN ('COMPLETED', 'ARCHIVED') OR status = 'COMPLETED'
+        ORDER BY created_at DESC LIMIT 1
+      `);
+      if (tRes.rows.length === 0) {
+        return { success: false, responseText: '⚠️ Belum ada turnamen yang terdaftar di sistem.' };
+      }
+      const tournamentId = String(tRes.rows[0].id);
+      const tournamentName = String(tRes.rows[0].name);
+      const configJson = String((tRes.rows[0] as Record<string, unknown>).config_json ?? '');
+      const isAvoidCity = configJson.includes('"format":"AVOID_CITY"') || configJson.includes('"format": "AVOID_CITY"');
+      if (!isAvoidCity) {
+        return {
+          success: false,
+          responseText: 'ℹ️ Perintah *!bagan* khusus turnamen format *Avoid City*. Gunakan *!schedule* untuk jadwal/baban turnamen Gojiha.',
+        };
+      }
+
+      // Live scores per fixture (first decisive game) for the KO rounds.
+      const fixtureScoreRows = await db.execute({
+        sql: `SELECT f.id AS fixture_id, f.round_code, f.status AS fixture_status,
+                     gm.team_a_score, gm.team_b_score, gm.is_walkover
+              FROM fixtures f
+              LEFT JOIN games gm ON gm.fixture_id = f.id
+              WHERE f.tournament_id = ? AND f.stage = 'KNOCKOUT' AND f.round_code IS NOT NULL`,
+        args: [tournamentId],
+      });
+      const scoreByFixture = new Map<string, { a: number; b: number; done: boolean; wo: boolean }>();
+      for (const row of fixtureScoreRows.rows as unknown as Array<Record<string, unknown>>) {
+        const fixtureId = String(row.fixture_id);
+        const done = String(row.fixture_status) === 'COMPLETED' || String(row.fixture_status) === 'WALKOVER';
+        const existing = scoreByFixture.get(fixtureId);
+        const a = row.team_a_score !== null && row.team_a_score !== undefined ? Number(row.team_a_score) : null;
+        const b = row.team_b_score !== null && row.team_b_score !== undefined ? Number(row.team_b_score) : null;
+        if (a !== null && b !== null && (done || !existing)) {
+          scoreByFixture.set(fixtureId, { a, b, done, wo: Number(row.is_walkover || 0) === 1 });
+        }
+      }
+
+      // Render whichever Avoid City structures exist, newest phase last.
+      const blocks: string[] = [];
+
+      for (const [algorithm, title] of [
+        [AVOID_CITY_META_ALGORITHMS.BESAR_24, 'BABAK 24 BESAR (BO1 — 7 MENIT)'],
+        [AVOID_CITY_META_ALGORITHMS.BESAR_12, 'BABAK 12 BESAR (BO1 — 7 MENIT)'],
+      ] as const) {
+        const metaRes = await db.execute({
+          sql: 'SELECT result_json FROM group_draws WHERE tournament_id = ? AND algorithm = ? ORDER BY created_at DESC LIMIT 1',
+          args: [tournamentId, algorithm],
+        });
+        if (metaRes.rows.length === 0) continue;
+        const draw = JSON.parse(String(metaRes.rows[0].result_json)) as AvoidCityBracketDraw;
+        const decorate = (slots: AvoidCityMatchSlot[]) =>
+          slots.map((slot) => {
+            if (!slot.fixture_id) {
+              return {
+                label: slot.label,
+                teamAName: slot.team_a?.team_name ?? null,
+                teamBName: slot.team_b?.team_name ?? null,
+                advancingTeamName: slot.advancing_team?.team_name ?? null,
+              };
+            }
+            const score = scoreByFixture.get(slot.fixture_id);
+            return {
+              label: slot.label,
+              teamAName: slot.team_a?.team_name ?? null,
+              teamBName: slot.team_b?.team_name ?? null,
+              isDone: score?.done ?? false,
+              teamAScore: score?.a ?? null,
+              teamBScore: score?.b ?? null,
+              isWalkover: score?.wo ?? false,
+            };
+          });
+        blocks.push(
+          formatAvoidCityBracketTree({
+            tournamentName,
+            roundTitle: title,
+            systemLabel: 'BO1 7 menit',
+            leftBracket: decorate(draw.left_bracket),
+            rightBracket: decorate(draw.right_bracket),
+          })
+        );
+      }
+
+      // Mini-group standings (phase 3).
+      const groupsRes = await db.execute({
+        sql: `SELECT g.id, g.group_code FROM groups g
+              JOIN group_draws gd ON g.draw_id = gd.id
+              WHERE gd.tournament_id = ? AND gd.algorithm = ?
+              ORDER BY g.display_order ASC`,
+        args: [tournamentId, AVOID_CITY_META_ALGORITHMS.MINI_GROUP],
+      });
+      for (const gRow of groupsRes.rows as unknown as Array<Record<string, unknown>>) {
+        const standings = await recalculateAndPersistGroupStandings(db, tournamentId, String(gRow.id));
+        blocks.push(
+          formatMiniGroupStandings({
+            groupCode: String(gRow.group_code),
+            standings: standings.map((s) => ({
+              team_name: s.team_name,
+              played: s.played,
+              wins: s.wins,
+              draws: s.draws,
+              losses: s.losses,
+              goals_for: s.goals_for,
+              goals_against: s.goals_against,
+              goal_difference: s.goal_difference,
+              points: s.points,
+              three_way_identical_tie: s.three_way_identical_tie,
+            })),
+          })
+        );
+      }
+
+      // SF / 3rd Place / Grand Final tree (phase 4).
+      const sfRows = await db.execute({
+        sql: `SELECT f.id, f.team_a_id, f.team_b_id, f.status, s.team_a_game_wins, s.team_b_game_wins,
+                     ta.team_name AS team_a_name, tb.team_name AS team_b_name
+              FROM fixtures f
+              LEFT JOIN series s ON s.fixture_id = f.id
+              JOIN teams ta ON f.team_a_id = ta.id
+              JOIN teams tb ON f.team_b_id = tb.id
+              WHERE f.tournament_id = ? AND f.round_code = 'SEMI_FINAL'
+              ORDER BY f.created_at ASC`,
+        args: [tournamentId],
+      });
+      if (sfRows.rows.length === 2) {
+        const thirdRes = await db.execute({
+          sql: `SELECT ta.team_name AS team_a_name, tb.team_name AS team_b_name
+                FROM fixtures f
+                JOIN teams ta ON f.team_a_id = ta.id
+                JOIN teams tb ON f.team_b_id = tb.id
+                WHERE f.tournament_id = ? AND f.round_code = 'THIRD_PLACE'`,
+          args: [tournamentId],
+        });
+        const finalRes = await db.execute({
+          sql: `SELECT ta.team_name AS team_a_name, tb.team_name AS team_b_name
+                FROM fixtures f
+                JOIN teams ta ON f.team_a_id = ta.id
+                JOIN teams tb ON f.team_b_id = tb.id
+                WHERE f.tournament_id = ? AND f.round_code = 'FINAL'`,
+          args: [tournamentId],
+        });
+        const sfRowOf = (i: number) => sfRows.rows[i] as Record<string, unknown>;
+        blocks.push(
+          formatSemifinalBracketTree({
+            tournamentName,
+            sf1: {
+              teamAName: String(sfRowOf(0).team_a_name),
+              teamBName: String(sfRowOf(0).team_b_name),
+              teamAScore: Number(sfRowOf(0).team_a_game_wins ?? 0),
+              teamBScore: Number(sfRowOf(0).team_b_game_wins ?? 0),
+              isDone: String(sfRowOf(0).status) === 'COMPLETED' || String(sfRowOf(0).status) === 'WALKOVER',
+            },
+            sf2: {
+              teamAName: String(sfRowOf(1).team_a_name),
+              teamBName: String(sfRowOf(1).team_b_name),
+              teamAScore: Number(sfRowOf(1).team_a_game_wins ?? 0),
+              teamBScore: Number(sfRowOf(1).team_b_game_wins ?? 0),
+              isDone: String(sfRowOf(1).status) === 'COMPLETED' || String(sfRowOf(1).status) === 'WALKOVER',
+            },
+            thirdPlace: {
+              teamAName: thirdRes.rows.length > 0 ? String((thirdRes.rows[0] as Record<string, unknown>).team_a_name) : 'Kalah SF1',
+              teamBName: thirdRes.rows.length > 0 ? String((thirdRes.rows[0] as Record<string, unknown>).team_b_name) : 'Kalah SF2',
+            },
+            grandFinal: {
+              teamAName: finalRes.rows.length > 0 ? String((finalRes.rows[0] as Record<string, unknown>).team_a_name) : 'Pemenang SF1',
+              teamBName: finalRes.rows.length > 0 ? String((finalRes.rows[0] as Record<string, unknown>).team_b_name) : 'Pemenang SF2',
+            },
+          })
+        );
+      }
+
+      if (blocks.length === 0) {
+        return {
+          success: false,
+          responseText: '⚠️ Bagan belum tersedia. Jalankan *!draw* terlebih dahulu untuk membentuk bagan 24 Besar.',
+        };
+      }
+      return { success: true, responseText: blocks.join('\n\n──────────────────────────────\n\n') };
+    },
+  });
+
+  // =========================================================================
+  // !gg <grup> <Tim1>, <Tim2>, <Tim3> — organizer records the final order of a
+  // Mini-Grup after the Golden Goal (3-minute) deciding match (RULESBOOK §4.B).
+  // =========================================================================
+  router.registerCommand({
+    command: 'gg',
+    requiredRole: 'ORGANIZER',
+    allowedInDm: true,
+    allowedInGroup: true,
+    description: 'Mencatat urutan final grup setelah match penentuan Golden Goal 3 menit (Admin only). Contoh: !gg X TimA, TimB, TimC',
+    handler: async (ctx: CommandContext) => {
+      const tRes = await db.execute(
+        "SELECT id FROM tournaments WHERE status NOT IN ('COMPLETED', 'ARCHIVED') ORDER BY created_at DESC LIMIT 1"
+      );
+      if (tRes.rows.length === 0) {
+        return { success: false, responseText: '⚠️ Belum ada turnamen aktif.' };
+      }
+      const tournamentId = String(tRes.rows[0].id);
+
+      const raw = ctx.rawArgs.trim();
+      const groupToken = ctx.args[0]?.toUpperCase().trim() || '';
+      const rest = raw.replace(new RegExp(`^\\S+\\s*`), '').trim();
+      if (!groupToken || !rest) {
+        return {
+          success: false,
+          responseText: '⚠️ Format: *!gg <X|Y> <Tim1>, <Tim2>, <Tim3>*\nContoh: `!gg X Avoid Prime, Kazekage, Elite 8`',
+        };
+      }
+
+      // Resolve team names (case-insensitive exact then LIKE) to ids.
+      const nameTokens = rest.split(/[,;]+/).map((s) => s.trim()).filter(Boolean);
+      const orderedTeamIds: string[] = [];
+      const unresolved: string[] = [];
+      for (const nameToken of nameTokens) {
+        let teamRes = await db.execute({
+          sql: `SELECT id FROM teams WHERE tournament_id = ? AND LOWER(team_name) = LOWER(?) LIMIT 1`,
+          args: [tournamentId, nameToken],
+        });
+        if (teamRes.rows.length === 0) {
+          teamRes = await db.execute({
+            sql: `SELECT id FROM teams WHERE tournament_id = ? AND LOWER(team_name) LIKE LOWER(?) ORDER BY LENGTH(team_name) ASC LIMIT 1`,
+            args: [tournamentId, `%${nameToken}%`],
+          });
+        }
+        if (teamRes.rows.length === 0) {
+          unresolved.push(nameToken);
+        } else {
+          orderedTeamIds.push(String(teamRes.rows[0].id));
+        }
+      }
+
+      if (unresolved.length > 0) {
+        return {
+          success: false,
+          responseText: `⚠️ Tim tidak ditemukan: ${unresolved.join(', ')}. Pastikan menuliskan nama tim dengan benar.`,
+        };
+      }
+
+      const resolvedBy = ctx.message.sender_raw_address || 'ORGANIZER';
+      const result = await resolveMiniGroupTie(db, tournamentId, groupToken, orderedTeamIds, resolvedBy);
+      return { success: result.success, responseText: result.message };
+    },
+  });
+
 
   // !schedule / !jadwal [hari ini | tim | grup]
   const scheduleHandler = async (ctx?: CommandContext) => {
@@ -755,22 +1119,29 @@ export function registerTournamentCommands(
     requiredRole: 'ORGANIZER',
     allowedInDm: true,
     allowedInGroup: true,
-    description: 'Membuat turnamen baru format grup + gugur (Admin only)',
+    description: 'Membuat turnamen baru (format grup+gugur Gojiha atau Avoid City: tambahkan kata "avoidcity") (Admin only)',
     handler: async (ctx: CommandContext) => {
-      const name = ctx.rawArgs.trim();
+      // AVOID_CITY: an "avoidcity" token (or format=avoidcity) selects the
+      // Avoid City Tournament S1 format; everything else stays Gojiha default.
+      const { format, name } = parseAvoidCityFormatToken(ctx.rawArgs);
       if (!name) {
         return {
           success: false,
-          responseText: '⚠️ Format: *!createtournament <Nama Turnamen>*\nContoh: `!createtournament Flash Peak Championship Season 1`',
+          responseText: [
+            '⚠️ Format: *!createtournament <Nama Turnamen> [avoidcity]*',
+            'Contoh: `!createtournament Avoid City Tournament S1 avoidcity`',
+            '_(Tanpa token "avoidcity" = format standar Grup + Knockout Gojiha.)_',
+          ].join('\n'),
         };
       }
 
       try {
         const tournament = await createTournament(db, {
           name,
-          format: 'GROUP_AND_KNOCKOUT',
+          format,
         });
 
+        const isAvoidCity = format === 'AVOID_CITY';
         return {
           success: true,
           responseText: [
@@ -778,10 +1149,13 @@ export function registerTournamentCommands(
             `──────────────────────────────`,
             `📌 *Nama:* ${tournament.name}`,
             `🆔 *ID:* \`${tournament.id}\``,
-            `📊 *Format:* Babak Grup + Knockout (D-008)`,
+            `📊 *Format:* ${isAvoidCity ? 'AVOID CITY (24 Besar ➔ 12 Besar ➔ 6 Besar Mini-Grup ➔ SF & Final BO3)' : 'Babak Grup + Knockout (D-008)'}`,
+            `⚙️ *Sistem:* ${isAvoidCity ? 'BO1 7 menit • 20.00 WIB • WO 5 menit' : 'Standar Gojiha'}`,
             `⚙️ *Status:* DRAFT / REGISTRATION`,
             ``,
-            `Pendaftaran tim dibuka. Panitia & delegasi dapat mendaftarkan tim ke turnamen ini.`,
+            isAvoidCity
+              ? `Peserta & roster dikelola manual panitia via file Markdown (sync-peserta). Pendaftaran tim: WA ${AVOID_CITY_ADMIN_WA} (Arya).`
+              : `Pendaftaran tim dibuka. Panitia & delegasi dapat mendaftarkan tim ke turnamen ini.`,
           ].join('\n'),
         };
       } catch (err: any) {
@@ -853,6 +1227,80 @@ export function registerTournamentCommands(
         }
         tournamentId = String(tRes.rows[0].id);
         tournamentName = String(tRes.rows[0].name);
+      }
+
+      // =========================================================================
+      // AVOID_CITY branch: the draw performs the 24 Besar bracket split
+      // (Bagan Kiri & Bagan Kanan with seeded BYEs) instead of group formation.
+      // =========================================================================
+      const formatRes = await db.execute({
+        sql: 'SELECT config_json FROM tournaments WHERE id = ?',
+        args: [tournamentId],
+      });
+      const tournamentConfig = formatRes.rows.length > 0 ? String((formatRes.rows[0] as Record<string, unknown>).config_json ?? '') : '';
+      if (tournamentConfig.includes('"format":"AVOID_CITY"') || tournamentConfig.includes('"format": "AVOID_CITY"')) {
+        try {
+          const { result: drawResult, createdFixtures } = await prepareAvoidCity24Besar(db, tournamentId);
+
+          // Progressive reveal announcement (bracket assignment per team).
+          if (deps.sender && createdFixtures >= 0) {
+            await deps.sender.sendText(
+              ctx.message.chat_id,
+              `🎲 *MEMULAI PENGUNDIAN 24 BESAR — ${tournamentName.toUpperCase()}*\nTotal: ${drawResult.total_teams} Tim • BYE: ${drawResult.byes}\nHarap tunggu, hasil undian akan diungkap secara langsung...`
+            );
+            const allSlots: { slot: AvoidCityMatchSlot; side: string }[] = [
+              ...drawResult.left_bracket.map((slot) => ({ slot, side: 'BAGAN KIRI' })),
+              ...drawResult.right_bracket.map((slot) => ({ slot, side: 'BAGAN KANAN' })),
+            ];
+            for (const { slot, side } of allSlots) {
+              if (slot.type === 'MATCH' && slot.team_a && slot.team_b) {
+                await deps.sender.sendText(
+                  ctx.message.chat_id,
+                  `➡️ *${slot.team_a.team_name}* & *${slot.team_b.team_name}* masuk ke: *${side}* — Match *${slot.label}*`
+                );
+              } else if (slot.advancing_team) {
+                await deps.sender.sendText(
+                  ctx.message.chat_id,
+                  `➡️ *${slot.advancing_team.team_name}* masuk ke: *${side}* — lolos otomatis (BYE) tanpa bertanding`
+                );
+              }
+            }
+          }
+
+          // Transition to ACTIVE
+          await db.execute({
+            sql: `UPDATE tournaments SET status = 'ACTIVE', updated_at = ? WHERE id = ?`,
+            args: [new Date().toISOString(), tournamentId],
+          });
+
+          const slotToItem = (slot: AvoidCityMatchSlot): import('../whatsapp/formatters.js').AvoidCityBracketSlotItem => ({
+            label: slot.label,
+            teamAName: slot.team_a?.team_name ?? null,
+            teamBName: slot.team_b?.team_name ?? null,
+            advancingTeamName: slot.advancing_team?.team_name ?? null,
+          });
+          const bracketTree = formatAvoidCityBracketTree({
+            tournamentName,
+            roundTitle: 'BABAK 24 BESAR (BO1 — 7 MENIT)',
+            systemLabel: 'BO1 7 menit',
+            leftBracket: drawResult.left_bracket.map(slotToItem),
+            rightBracket: drawResult.right_bracket.map(slotToItem),
+          });
+
+          if (deps.sender) {
+            await deps.sender.sendText(ctx.message.chat_id, bracketTree);
+            return {
+              success: true,
+              responseText: `✅ Pengundian 24 Besar selesai! ${createdFixtures} pertandingan BO1 dibuat dan diumumkan ke grup.`,
+            };
+          }
+          return { success: true, responseText: bracketTree };
+        } catch (err: any) {
+          return {
+            success: false,
+            responseText: `⚠️ Gagal menjalankan undian 24 Besar: ${err.message || String(err)}`,
+          };
+        }
       }
 
       try {
@@ -1169,6 +1617,10 @@ export function registerTournamentCommands(
     const tourneyName = String(tourney.name);
     const tourneyStatus = String(tourney.status);
 
+    // AVOID_CITY: read-only registered team list per BROADCAST_TEMPLATES §5.A
+    // (24-team quota, roster completeness markers, admin contact footer).
+    const isAvoidCityTeams = await checkAvoidCityMode();
+
     const teamsRes = await db.execute({
       sql: `
         SELECT t.id, t.team_name, t.registration_status,
@@ -1179,6 +1631,22 @@ export function registerTournamentCommands(
       `,
       args: [tourneyId],
     });
+
+    if (isAvoidCityTeams) {
+      const teamList = teamsRes.rows.map((row: any) => ({
+        teamName: String(row.team_name),
+        playerCount: Number(row.player_count || 0),
+        isComplete: Number(row.player_count || 0) >= 5,
+      }));
+      const text = formatRegisteredTeamList(tourneyName, teamList, 24);
+      return {
+        success: true,
+        responseText:
+          teamsRes.rows.length === 0
+            ? `${text}\n\n_Belum ada tim terdaftar. Pendaftaran via Admin: WA ${AVOID_CITY_ADMIN_WA} (Arya)._`
+            : text,
+      };
+    }
 
     const maxSlot = 16;
     if (teamsRes.rows.length === 0) {
@@ -1326,6 +1794,11 @@ export function registerTournamentCommands(
     allowedInGroup: true,
     description: 'Memulai verifikasi delegasi resmi tim di grup secara bertahap (Admin only)',
     handler: async (ctx: CommandContext) => {
+      // AVOID_CITY: no interactive onboarding — rosters arrive via Markdown sync.
+      if (await checkAvoidCityMode()) {
+        return { success: false, responseText: avoidCityBlockMessage('onboarding') };
+      }
+
       const tRes = await db.execute('SELECT id, name, status FROM tournaments ORDER BY created_at DESC LIMIT 1');
       if (tRes.rows.length === 0) {
         return { success: false, responseText: '⚠️ Belum ada turnamen yang dibuat.' };
@@ -1870,6 +2343,52 @@ export function registerTournamentCommands(
       }
     } catch {}
 
+    // AVOID_CITY: official ruleset grounded in docs/avoid-city/RULESBOOK.md —
+    // the WO tolerance here is the 5-minute window enforced by the config.
+    if (await checkAvoidCityMode()) {
+      return {
+        success: true,
+        responseText: [
+          `📜 *REGULASI RESMI — ${tournamentTitle}*`,
+          `──────────────────────────────`,
+          `1. 👥 *Peserta & Roster:*`,
+          `   • Kuota: *24 Tim* (First Come, First Serve) • HTM: *Rp 12.000/tim* (QRIS).`,
+          `   • Roster: *5 Pemain Inti + Maks. 4 Cadangan* (total maks. 9 pemain).`,
+          `   • Wajib bermain sesuai *Nickname & UID terdaftar* — pemain joki/UID tidak terdaftar = *DISKUALIFIKASI*.`,
+          `   • 🚫 *Dilarang hero/karakter kembar dalam 1 tim* saat pertandingan berlangsung.`,
+          `   • Perubahan roster via Admin (WA ${AVOID_CITY_ADMIN_WA}, Arya) — bukan via bot.`,
+          ``,
+          `2. ⚔️ *Format Pertandingan:*`,
+          `   • *24 Besar & 12 Besar:* Knockout Bagan Kiri (12 tim / 6 match) & Bagan Kanan (12 tim / 6 match). BO1, durasi *7 menit*.`,
+          `   • *Tidak ada seri:* skor seri saat 7 menit berakhir = *Golden Goal* (1 gol = menang); masih seri = *Rematch*.`,
+          `   • *6 Besar:* 2 Mini-Grup (Grup X & Y, 3 tim). Round-Robin BO1 7 menit, *seri sah* (Menang 3 / Seri 1 / Kalah 0 poin).`,
+          `   • *Tie-Breaker Grup:* 1. Poin ➔ 2. Selisih Gol ➔ 3. Gol Dicetak ➔ 4. Head-to-Head ➔ 5. Segitiga Seri Identik = *1 Match Golden Goal 3 Menit*.`,
+          `   • *Semifinal (silang):* SF1 Juara Grup X vs Runner-up Grup Y; SF2 Juara Grup Y vs Runner-up Grup X.`,
+          `   • *3rd Place & Grand Final:* BO3 (first to 2 wins), game seri wajib replay, disiarkan *LIVE*.`,
+          ``,
+          `3. ⏰ *Jadwal & Waktu Tanding:*`,
+          `   • Kick-Off (24 Besar): Rabu, 16 Desember 2026, window *20.00–21.00 WIB*.`,
+          `   • 12 Besar: Kamis, 17 Des • 6 Besar: Jumat, 18 Des • SF, 3rd & Final: Sabtu, 19 Des 2026 (Live Stream).`,
+          ``,
+          `4. 🏠 *Room & Host:*`,
+          `   • Tim posisi *kiri/atas* pada jadwal = *Host Room* (atau kesepakatan kedua tim bila host terkendala kartu room).`,
+          `   • Semifinal & Final: room dibuat *Host/Streamer panitia*.`,
+          ``,
+          `5. ❌ *Keterlambatan (WO):*`,
+          `   • Toleransi maksimal *5 MENIT* sejak pemanggilan/waktu tanding.`,
+          `   • Melewati itu tanpa konfirmasi sah, lawan berhak klaim WO dengan bukti screenshot lobi + chat pemanggilan.`,
+          `   • Pemenang WO tercatat menang *3–0*.`,
+          ``,
+          `6. 📸 *Pelaporan Skor:*`,
+          `   • Kirim *screenshot papan skor akhir* ke grup WA dengan caption *[Babak/Grup] Tim A (Skor) vs (Skor) Tim B*.`,
+          `   • Rekap skor & klasemen diproses otomatis oleh sistem AI panitia.`,
+          `──────────────────────────────`,
+          `💰 *Prizepool:* Total Rp 300.000 (Juara 1 Rp 150.000 • Juara 2 Rp 90.000 • Juara 3 Rp 60.000)`,
+          `📞 *Kontak Panitia:* Arya ${AVOID_CITY_ADMIN_WA} • Benned 0813-7274-7250`,
+        ].join('\n'),
+      };
+    }
+
     return {
       success: true,
       responseText: [
@@ -1962,7 +2481,26 @@ export function registerTournamentCommands(
     const tournamentId = String(tRes.rows[0].id ?? tRes.rows[0][0]);
     const tournamentName = String(tRes.rows[0].name ?? tRes.rows[0][1]);
 
+    // AVOID_CITY mode: read-only roster viewing (registration is handled by
+    // the organizer's Markdown sync CLI; !roster registration is blocked).
+    const isAvoidCityRoster = await checkAvoidCityMode();
+
     if (!raw) {
+      if (isAvoidCityRoster) {
+        return {
+          success: true,
+          responseText: [
+            `📋 *PANDUAN PERINTAH ROSTER — AVOID CITY TOURNAMENT S1*`,
+            `──────────────────────────────`,
+            `*Melihat Roster Tim (read-only):*`,
+            `\`!roster <Nama Tim>\``,
+            `Contoh: \`!roster Avoid Prime\``,
+            ``,
+            `Pendaftaran & perubahan roster dikelola manual oleh panitia.`,
+            `📲 WA Admin: *${AVOID_CITY_ADMIN_WA} (Arya)*`,
+          ].join('\n'),
+        };
+      }
       return {
         success: true,
         responseText: [
@@ -2069,12 +2607,52 @@ export function registerTournamentCommands(
       const officialTeamName = String(teamRes.rows[0].team_name ?? teamRes.rows[0][1]);
 
       const playersRes = await db.execute({
-        sql: `SELECT nickname_raw, position, roster_slot, roster_type
+        sql: `SELECT nickname_raw, position, roster_slot, roster_type, game_uid
               FROM players
               WHERE team_id = ? AND tournament_id = ? AND status = 'ACTIVE'
               ORDER BY roster_slot ASC`,
         args: [teamId, tournamentId],
       });
+
+      if (isAvoidCityRoster) {
+        // AVOID_CITY read-only roster view per BROADCAST_TEMPLATES §5.B
+        // (includes delegate contact and registered UIDs).
+        const delegateId = teamRes.rows[0].delegate_id ?? (teamRes.rows[0] as any)[2] ?? null;
+        let delegateContact: string | null = null;
+        let delegateName: string | null = null;
+        if (delegateId) {
+          const delRes = await db.execute({
+            sql: `SELECT d.display_name,
+                         (SELECT raw_address FROM whatsapp_identities wi WHERE wi.delegate_id = d.id ORDER BY wi.is_primary DESC, wi.created_at ASC LIMIT 1) AS contact
+                  FROM delegates d WHERE d.id = ?`,
+            args: [String(delegateId)],
+          });
+          if (delRes.rows.length > 0) {
+            delegateName = String((delRes.rows[0] as any).display_name ?? null);
+            delegateContact = (delRes.rows[0] as any).contact ? String((delRes.rows[0] as any).contact) : null;
+          }
+        }
+        const rosterText = formatTeamRoster({
+          teamName: officialTeamName,
+          delegateName,
+          delegateContact,
+          starters: playersRes.rows
+            .filter((r: any) => String(r.roster_type) === 'STARTER')
+            .map((r: any) => ({
+              nickname: String(r.nickname_raw),
+              uid: r.game_uid ? String(r.game_uid) : null,
+              isGoalkeeper: String(r.position) === 'GOALKEEPER',
+            })),
+          substitutes: playersRes.rows
+            .filter((r: any) => String(r.roster_type) === 'SUBSTITUTE')
+            .map((r: any) => ({
+              nickname: String(r.nickname_raw),
+              uid: r.game_uid ? String(r.game_uid) : null,
+              isSubstitute: true,
+            })),
+        });
+        return { success: true, responseText: rosterText };
+      }
 
       if (playersRes.rows.length === 0) {
         return {
@@ -2122,6 +2700,12 @@ export function registerTournamentCommands(
     }
 
     // REGISTER / UPDATE ROSTER
+    // AVOID_CITY: self-service roster registration is disabled — teams are
+    // directed to the Admin contact (manual Markdown roster workflow).
+    if (isAvoidCityRoster) {
+      return { success: false, responseText: avoidCityBlockMessage(ctx.command) };
+    }
+
     let teamId: string | null = null;
     let officialTeamName: string | null = null;
     let officialDelegateId: string | null = null;
@@ -3022,6 +3606,131 @@ export function registerTournamentCommands(
       }
       tournamentId = String(tRes.rows[0].id);
       tournamentName = String(tRes.rows[0].name);
+    }
+
+    // =========================================================================
+    // AVOID_CITY branch: advance the phase state machine
+    // 24 Besar -> 12 Besar -> 6 Besar Mini-Grup -> Semifinal -> 3rd/Final -> Selesai.
+    // =========================================================================
+    const avoidCityFormatRes = await db.execute({
+      sql: 'SELECT config_json FROM tournaments WHERE id = ?',
+      args: [tournamentId],
+    });
+    const avoidCityConfig =
+      avoidCityFormatRes.rows.length > 0
+        ? String((avoidCityFormatRes.rows[0] as Record<string, unknown>).config_json ?? '')
+        : '';
+    if (avoidCityConfig.includes('"format":"AVOID_CITY"') || avoidCityConfig.includes('"format": "AVOID_CITY"')) {
+      try {
+        const advance = await advanceAvoidCityPhase(db, tournamentId);
+
+        const announce = (text: string) => {
+          if (deps.sender) {
+            deps.sender.sendText(ctx.message.chat_id, text).catch(() => {});
+          }
+        };
+
+        switch (advance.action) {
+          case 'DRAW_REQUIRED':
+            return { success: false, responseText: `⚠️ ${advance.message}` };
+
+          case 'ROUND_OF_24_IN_PROGRESS':
+          case 'ROUND_OF_12_IN_PROGRESS':
+          case 'SEMI_FINAL_IN_PROGRESS':
+          case 'FINAL_IN_PROGRESS':
+          case 'MINI_GROUP_IN_PROGRESS': {
+            const pendingList = (advance.pendingFixtures || [])
+              .map((f) => `• *${f.teamAName}* vs *${f.teamBName}*`)
+              .join('\n');
+            return {
+              success: false,
+              responseText: `ℹ️ ${advance.message}${pendingList ? `\n${pendingList}` : ''}`,
+            };
+          }
+
+          case 'ROUND_OF_12_CREATED': {
+            const createdList = (advance.createdFixtures || [])
+              .map((f) => `  ⏳ ${f.label}: *${f.teamAName}* (Host) vs *${f.teamBName}*`)
+              .join('\n');
+            const msg = [
+              `⚔️ *BABAK 12 BESAR RESMI DIMULAI — ${tournamentName.toUpperCase()}*`,
+              `──────────────────────────────`,
+              `🏅 *Sistem:* BO1 — 7 Menit (seri = Golden Goal / Rematch)`,
+              ``,
+              createdList,
+              ``,
+              `💡 _Tim bertanda *(Host)* membuat room game. Toleransi WO: 5 menit._`,
+            ].join('\n');
+            announce(msg);
+            return { success: true, responseText: deps.sender ? `✅ ${advance.message}` : msg };
+          }
+
+          case 'MINI_GROUP_CREATED': {
+            const groups = advance.miniGroups || [];
+            const groupLines = groups
+              .map((g) => `📌 *GRUP ${g.groupCode}:*\n${g.teams.map((t) => `  • ${t}`).join('\n')}`)
+              .join('\n\n');
+            const msg = [
+              `📊 *BABAK 6 BESAR (MINI-GRUP) — ${tournamentName.toUpperCase()}*`,
+              `──────────────────────────────`,
+              groupLines,
+              ``,
+              `🏅 *Sistem:* Round-Robin BO1 — 7 Menit • Poin: Menang 3 / Seri 1 / Kalah 0.`,
+              `💡 _Juara & Runner-up tiap grup lolos ke Semifinal. Jadwal: *!schedule* / Klasemen: *!standings*._`,
+            ].join('\n');
+            announce(msg);
+            return { success: true, responseText: deps.sender ? `✅ ${advance.message}` : msg };
+          }
+
+          case 'SEMI_FINAL_CREATED': {
+            const createdList = (advance.createdFixtures || [])
+              .map((f) => `  ⚔️ ${f.label}: *${f.teamAName}* (Host) vs *${f.teamBName}*`)
+              .join('\n');
+            const msg = [
+              `🌳 *SEMIFINAL AVOID CITY — ${tournamentName.toUpperCase()} (BO3 — LIVE)*`,
+              `──────────────────────────────`,
+              createdList,
+              ``,
+              `💡 _SF1: Juara Grup X vs Runner-up Grup Y • SF2: Juara Grup Y vs Runner-up Grup X._`,
+              `💡 _Format BO3 (first to 2 wins); game seri wajib replay. Room dibuat Host/Streamer panitia._`,
+            ].join('\n');
+            announce(msg);
+            return { success: true, responseText: deps.sender ? `✅ ${advance.message}` : msg };
+          }
+
+          case 'FINAL_STAGE_CREATED': {
+            const createdList = (advance.createdFixtures || [])
+              .map((f) => `  ⚔️ ${f.label}: *${f.teamAName}* vs *${f.teamBName}*`)
+              .join('\n');
+            const msg = [
+              `👑 *PEREBUTAN JUARA 3 & GRAND FINAL — ${tournamentName.toUpperCase()} (BO3 — LIVE STREAMING)*`,
+              `──────────────────────────────`,
+              createdList,
+              ``,
+              `💡 _Format BO3 (First to 2 wins). Room dibuat oleh Host/Streamer panitia._`,
+            ].join('\n');
+            announce(msg);
+            return { success: true, responseText: deps.sender ? `✅ ${advance.message}` : msg };
+          }
+
+          case 'COMPLETED': {
+            const msg = [
+              `👑 *TURNAMEN SELESAI — ${tournamentName.toUpperCase()}*`,
+              `──────────────────────────────`,
+              `🏆 ${advance.message}`,
+              ``,
+              `💡 _Ketik *!awards* untuk rekap penghargaan individu (Golden Boot, Top Assist, Best Defender, Best GK)._`,
+            ].join('\n');
+            announce(msg);
+            return { success: true, responseText: deps.sender ? `✅ ${advance.message}` : msg };
+          }
+        }
+      } catch (err: any) {
+        return {
+          success: false,
+          responseText: `⚠️ Gagal memproses fase Avoid City: ${err.message || String(err)}`,
+        };
+      }
     }
 
     try {
@@ -4197,6 +4906,12 @@ export function registerTournamentCommands(
   });
 
   const gantiHandler = async (ctx: CommandContext) => {
+    // AVOID_CITY: no self-service player replacement (ko_transfer_open stays
+    // false by default; roster changes go through the Admin contact).
+    if (await checkAvoidCityMode()) {
+      return { success: false, responseText: avoidCityBlockMessage(ctx.command) };
+    }
+
     if (!deps.gantiSessionManager) {
       return {
         success: false,

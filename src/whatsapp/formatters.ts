@@ -523,7 +523,7 @@ export interface KnockoutBracketFixtureItem {
   roundCode: string;
   teamAName: string;
   teamBName: string;
-  seriesFormat: 'BO3' | 'BO5';
+  seriesFormat: 'BO1' | 'BO3' | 'BO5';
   targetWins: number;
 }
 
@@ -779,7 +779,7 @@ export function formatKnockoutBracketAnnouncement(
 export interface SeriesGameReportMessageParams {
   tournamentName: string;
   roundCode: string;
-  seriesFormat: 'BO3' | 'BO5';
+  seriesFormat: 'BO1' | 'BO3' | 'BO5';
   gameNumber: number;
   teamAName: string;
   teamBName: string;
@@ -876,5 +876,270 @@ export function formatKnockoutNextRoundMessage(params: KnockoutNextRoundMessageP
   lines.push('──────────────────────────────');
   lines.push('💡 _Tim kiri pada tiap pasangan bertindak sebagai Host Room default._');
 
+  return lines.join('\n');
+}
+
+// =============================================================================
+// Avoid City Tournament S1 Formatters (BROADCAST_TEMPLATES.md §5)
+// Mobile-friendly output formats for the AVOID_CITY competition mode.
+// =============================================================================
+
+export interface RegisteredTeamListItem {
+  teamName: string;
+  playerCount: number;
+  /** Minimum roster size considered complete (5 inti). */
+  isComplete: boolean;
+}
+
+/**
+ * §5.A — Daftar Tim Terdaftar (registered team list).
+ */
+export function formatRegisteredTeamList(
+  tournamentName: string,
+  teams: RegisteredTeamListItem[],
+  maxTeams: number = 24
+): string {
+  const lines: string[] = [];
+  lines.push('📋 *DAFTAR TIM TERDAFTAR*');
+  lines.push(`🏆 Turnamen: *${tournamentName}*`);
+  lines.push(`📊 Total: *${teams.length} / ${maxTeams} Tim*`);
+  lines.push('──────────────────────────────');
+  teams.forEach((t, i) => {
+    const status = t.isComplete ? '✅' : '⏳';
+    const countLabel = t.isComplete ? `${t.playerCount} pemain` : 'Belum lengkap';
+    lines.push(`${i + 1}. *${t.teamName}* (${countLabel}) ${status}`);
+  });
+  return lines.join('\n');
+}
+
+export interface TeamRosterPlayerItem {
+  nickname: string;
+  uid?: string | null;
+  isGoalkeeper?: boolean;
+  isSubstitute?: boolean;
+}
+
+export interface TeamRosterParams {
+  teamName: string;
+  delegateName?: string | null;
+  /** Raw delegate WhatsApp address (JID / LID / phone) shown after normalization. */
+  delegateContact?: string | null;
+  starters: TeamRosterPlayerItem[];
+  substitutes: TeamRosterPlayerItem[];
+}
+
+/**
+ * §5.B — Daftar Roster Tim (team roster with captain/delegate and UID).
+ */
+export function formatTeamRoster(params: TeamRosterParams): string {
+  const lines: string[] = [];
+  lines.push(`📋 *ROSTER TIM — [${params.teamName.toUpperCase()}]*`);
+  const contact = params.delegateContact
+    ? `@${params.delegateContact.replace(/@.*$/, '')}`
+    : params.delegateName || '-';
+  lines.push(`👤 Kapten/Delegasi: ${contact}`);
+  lines.push('──────────────────────────────');
+
+  lines.push('🧤 *Kiper / Inti:*');
+  params.starters.forEach((p, i) => {
+    const uid = p.uid ? ` (\`${p.uid}\`)` : '';
+    const gkMark = p.isGoalkeeper && i === 0 ? ' 🧤' : '';
+    lines.push(`  ${i + 1}. ${p.nickname}${uid}${gkMark}`);
+  });
+
+  if (params.substitutes.length > 0) {
+    lines.push('');
+    lines.push('🔄 *Cadangan (Subs):*');
+    params.substitutes.forEach((p, i) => {
+      const uid = p.uid ? ` (\`${p.uid}\`)` : '';
+      lines.push(`  ${params.starters.length + i + 1}. ${p.nickname}${uid}`);
+    });
+  }
+  return lines.join('\n');
+}
+
+export interface AvoidCityBracketSlotItem {
+  label: string;
+  teamAName?: string | null;
+  teamBName?: string | null;
+  /** BYE slot: single team advancing without playing. */
+  advancingTeamName?: string | null;
+  isDone?: boolean;
+  teamAScore?: number | null;
+  teamBScore?: number | null;
+  isWalkover?: boolean;
+}
+
+export interface AvoidCityBracketTreeParams {
+  tournamentName: string;
+  roundTitle: string;
+  /** e.g. "BABAK 24 BESAR (BO1 — 7 MENIT)". */
+  systemLabel: string;
+  leftBracket: AvoidCityBracketSlotItem[];
+  rightBracket: AvoidCityBracketSlotItem[];
+}
+
+/**
+ * §5.C — Bagan Bracket Kiri/Kanan (24 Besar / 12 Besar) with (Host) markers.
+ */
+export function formatAvoidCityBracketTree(params: AvoidCityBracketTreeParams): string {
+  const lines: string[] = [];
+  lines.push(`🏆 *BAGAN BRACKET RESMI — ${params.tournamentName.toUpperCase()}*`);
+  lines.push(`🏅 *${params.roundTitle}*`);
+  lines.push('──────────────────────────────');
+
+  const renderSide = (title: string, slots: AvoidCityBracketSlotItem[]) => {
+    lines.push('');
+    lines.push(title);
+    for (const slot of slots) {
+      if (slot.advancingTeamName) {
+        lines.push(`  ➡️ ${slot.label}: *${slot.advancingTeamName}* _(BYE — lolos otomatis)_`);
+        continue;
+      }
+      if (!slot.teamAName || !slot.teamBName) continue;
+      if (slot.isDone && slot.teamAScore !== null && slot.teamAScore !== undefined && slot.teamBScore !== null && slot.teamBScore !== undefined) {
+        const woSuffix = slot.isWalkover ? ' _(WO)_' : '';
+        lines.push(`  ✅ ${slot.label}: *${slot.teamAName}* ${slot.teamAScore} - ${slot.teamBScore} *${slot.teamBName}*${woSuffix}`);
+      } else {
+        lines.push(`  ⏳ ${slot.label}: *${slot.teamAName}* (Host) vs *${slot.teamBName}*`);
+      }
+    }
+  };
+
+  renderSide('🌳 *BAGAN KIRI (LEFT BRACKET)*', params.leftBracket);
+  renderSide('🌳 *BAGAN KANAN (RIGHT BRACKET)*', params.rightBracket);
+
+  lines.push('──────────────────────────────');
+  lines.push('💡 _Keterangan: ✅ = Selesai, ⏳ = Belum Tanding, ➡️ = BYE._');
+  lines.push('💡 _Tim bertanda *(Host)* bertindak sebagai pembuat room game._');
+  return lines.join('\n');
+}
+
+export interface OfficialMatchReportParams {
+  matchCode: string;
+  stageName: string;
+  teamAName: string;
+  teamBName: string;
+  teamAScore: number | string;
+  teamBScore: number | string;
+  teamAPlayerStats?: Array<{ nickname: string; goals?: number | null; assists?: number | null; saves?: number | null; rating?: number | null }>;
+  teamBPlayerStats?: Array<{ nickname: string; goals?: number | null; assists?: number | null; saves?: number | null; rating?: number | null }>;
+  isWalkover?: boolean;
+}
+
+/**
+ * §5.D — Rekap Laporan Hasil Match `[OFFICIAL]`.
+ */
+export function formatOfficialMatchReport(params: OfficialMatchReportParams): string {
+  const lines: string[] = [];
+  lines.push(`⚽ *LAPORAN PERTANDINGAN* [OFFICIAL] (${params.matchCode}) • ${params.stageName}`);
+  lines.push('──────────────────────────────');
+  lines.push(`*${params.teamAName}*  ${params.teamAScore} - ${params.teamBScore}  *${params.teamBName}*`);
+  if (params.isWalkover) {
+    lines.push('_Hasil Walkover (WO 3-0) sesuai aturan toleransi 5 menit._');
+  }
+
+  const renderStats = (teamName: string, stats: Array<{ nickname: string; goals?: number | null; assists?: number | null; saves?: number | null; rating?: number | null }>) => {
+    if (!stats || stats.length === 0) return;
+    lines.push('');
+    lines.push(`📋 *Statistik ${teamName}:*`);
+    stats.forEach((p, i) => {
+      const parts: string[] = [];
+      if (p.goals !== null && p.goals !== undefined) parts.push(`Gol: ${p.goals}`);
+      if (p.assists !== null && p.assists !== undefined) parts.push(`Ast: ${p.assists}`);
+      if (p.saves !== null && p.saves !== undefined) parts.push(`Saves: ${p.saves}`);
+      if (p.rating !== null && p.rating !== undefined) parts.push(`Rating: ${p.rating}`);
+      const detail = parts.length > 0 ? ` (${parts.join(', ')})` : '';
+      lines.push(`  ${i + 1}. *${p.nickname}*${detail}`);
+    });
+  };
+
+  renderStats(params.teamAName, params.teamAPlayerStats || []);
+  renderStats(params.teamBName, params.teamBPlayerStats || []);
+
+  lines.push('──────────────────────────────');
+  lines.push('🔒 *Hasil Resmi Terkunci (OFFICIAL)*');
+  lines.push('Data telah diverifikasi dari screenshot dan bagan telah diperbarui.');
+  return lines.join('\n');
+}
+
+export interface MiniGroupStandingsParams {
+  groupCode: string;
+  standings: Array<{
+    team_name: string;
+    played: number;
+    wins: number;
+    draws: number;
+    losses: number;
+    goals_for: number;
+    goals_against: number;
+    goal_difference: number;
+    points: number;
+    three_way_identical_tie?: boolean;
+  }>;
+}
+
+/**
+ * §5.E — Klasemen Babak 6 Besar (Mini-Grup X & Y) with 1️⃣..3️⃣ badges and the
+ * Top 2 cutoff divider, including the identical 3-way tie warning flag.
+ */
+export function formatMiniGroupStandings(params: MiniGroupStandingsParams): string {
+  const lines: string[] = [];
+  lines.push(`📊 *KLASEMEN GRUP ${params.groupCode.toUpperCase()}*`);
+
+  if (params.standings.length === 0) {
+    lines.push('_Belum ada data klasemen untuk grup ini._');
+    return lines.join('\n');
+  }
+
+  params.standings.forEach((s, i) => {
+    const badge = RANK_BADGES[i] || `${i + 1}.`;
+    const gdStr = s.goal_difference > 0 ? `+${s.goal_difference}` : String(s.goal_difference);
+    lines.push(`${badge} *${s.team_name}* — *${s.points} Poin*`);
+    lines.push(`   ${s.played} Main | ${s.wins}M ${s.draws}S ${s.losses}K | SG ${gdStr} (${s.goals_for}-${s.goals_against})`);
+    if (i === 1 && params.standings.length > 2) {
+      lines.push('   ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ ⬆️ _Top 2 Lolos_');
+    }
+    if (s.three_way_identical_tie) {
+      lines.push('   ⚠️ _Segitiga Seri Identik — wajib Golden Goal 3 menit (RULESBOOK §4.B)._');
+    }
+  });
+
+  lines.push('_Keterangan: Juara & Runner-up grup lolos ke Semifinal._');
+  return lines.join('\n');
+}
+
+export interface SemifinalBracketTreeParams {
+  tournamentName: string;
+  sf1: { teamAName: string; teamBName: string; teamAScore?: number | null; teamBScore?: number | null; isDone?: boolean };
+  sf2: { teamAName: string; teamBName: string; teamAScore?: number | null; teamBScore?: number | null; isDone?: boolean };
+  thirdPlace: { teamAName: string; teamBName: string };
+  grandFinal: { teamAName: string; teamBName: string };
+}
+
+/**
+ * §5.F — Bracket Tree Semifinal & Grand Final (BO3 Live).
+ */
+export function formatSemifinalBracketTree(params: SemifinalBracketTreeParams): string {
+  const lines: string[] = [];
+  lines.push(`🏆 *BAGAN SEMIFINAL & FINAL — ${params.tournamentName.toUpperCase()}*`);
+  lines.push('──────────────────────────────');
+
+  const scoreOf = (m: { teamAScore?: number | null; teamBScore?: number | null; isDone?: boolean }) =>
+    m.isDone && m.teamAScore !== null && m.teamAScore !== undefined && m.teamBScore !== null && m.teamBScore !== undefined
+      ? ` — ${m.teamAScore} : ${m.teamBScore} (series)`
+      : '';
+
+  lines.push('🌳 *SEMIFINAL (BO3 — LIVE)*');
+  lines.push(`┌ SF 1: *${params.sf1.teamAName}* (Host) vs *${params.sf1.teamBName}*${scoreOf(params.sf1)}`);
+  lines.push(`└ SF 2: *${params.sf2.teamAName}* (Host) vs *${params.sf2.teamBName}*${scoreOf(params.sf2)}`);
+  lines.push('');
+  lines.push('🥉 *PEREBUTAN JUARA 3 (BO3 — LIVE)*');
+  lines.push(`  ⚔️ *${params.thirdPlace.teamAName}* vs *${params.thirdPlace.teamBName}*`);
+  lines.push('');
+  lines.push('👑 *GRAND FINAL (BO3 — LIVE)*');
+  lines.push(`  ⚔️ *${params.grandFinal.teamAName}* vs *${params.grandFinal.teamBName}*`);
+  lines.push('──────────────────────────────');
+  lines.push('💡 _Format: BO3 (First to 2 wins). Room dibuat oleh Host/Streamer panitia._');
   return lines.join('\n');
 }

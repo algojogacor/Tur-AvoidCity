@@ -61,3 +61,6 @@ src/**/*.bak.*
 archives/
 # Runtime log archives (per-day snapshots)
 archives/
+
+# Stray libsql in-memory database files (file::memory:<uuid> creates these on disk)
+:memory:*

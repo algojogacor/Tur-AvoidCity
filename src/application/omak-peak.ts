@@ -28,11 +28,56 @@ import type { ProviderRouter } from '../ai/router.js';
 import { AllProvidersFailedError } from '../ai/router.js';
 import { AIError } from '../ai/adapter.js';
 import { buildOmakPeakPrompt } from '../ai/prompts/omak-peak.js';
+import { buildMinAvoPrompt } from '../ai/prompts/min-avo.js';
 import type { OmakPeakContext, OmakPeakIntent } from '../ai/prompts/omak-peak-context.js';
 import { FLASH_PEAK_GAME_KNOWLEDGE, type FlashPeakGameKnowledge } from '../ai/prompts/flashpeak-game-knowledge.js';
 import { matchTeams, matchCharacters, TEAMS } from './omak-peak-fuzzy.js';
 
 export type { OmakPeakIntent };
+
+// =============================================================================
+// Persona selection (Avoid City Tournament S1: "Min Avo")
+// =============================================================================
+
+export type BotPersona = 'omak_peak' | 'min_avo';
+
+/**
+ * Resolves the chat persona for an active tournament:
+ * 1. BOT_PERSONA env override wins when explicitly set (min_avo | omak_peak).
+ * 2. Otherwise AVOID_CITY tournaments default to "Min Avo" (per the Avoid
+ *    City rebrand brief) and Gojiha tournaments keep "Omak Peak".
+ * Returns 'omak_peak' when no active tournament exists.
+ */
+export async function resolveBotPersona(db: Client): Promise<BotPersona> {
+  const envPersona = (process.env.BOT_PERSONA || '').trim().toLowerCase();
+  if (envPersona === 'min_avo') return 'min_avo';
+  if (envPersona === 'omak_peak') return 'omak_peak';
+
+  try {
+    const res = await db.execute(
+      "SELECT config_json FROM tournaments WHERE status NOT IN ('COMPLETED','ARCHIVED') ORDER BY created_at DESC LIMIT 1"
+    );
+    if (res.rows.length === 0) return 'omak_peak';
+    const configJson = String((res.rows[0] as Record<string, unknown>).config_json ?? '');
+    if (configJson.includes('"format":"AVOID_CITY"') || configJson.includes('"format": "AVOID_CITY"')) {
+      return 'min_avo';
+    }
+  } catch {
+    // DB hiccups fall back to the Gojiha persona.
+  }
+  return 'omak_peak';
+}
+
+export const MIN_AVO_INTRO = `👋 *Min Avo di sini!*
+
+Aku asisten ramah *AVOID CITY TOURNAMENT SEASON 1* (Flash Peak). Bisa ditanya apa aja — jadwal, bagan, klasemen, aturan turnamen, atau sekadar ngobrol soal Flash Peak. Aku read-only: nggak bisa ubah apa pun di sistem. Buat daftar tim / ubah roster / klaim resmi, hubungi Admin panitia *Arya (WA 0895-0563-0895)* ya.
+
+Caranya: ketik *!ai <pertanyaan>* atau sebut namaku *Min Avo* di pesan. Contoh:
+• *!ai berapa prizepool Avoid City?*
+• *!ai gimana aturan WO?*
+• *!ai siapa lawan tim aku besok?*
+
+_2x per menit per user, ya — biar adil buat semua._`;
 
 export type OmakPeakRoutingMode = 'ENTITY_PRUNED' | 'DOMAIN_MODULAR' | 'MONOLITHIC';
 
@@ -353,18 +398,25 @@ export class OmakPeakService {
     chatId: string,
     senderLabel?: string
   ): Promise<{ replyText: string; rateLimited: boolean; retryAfterSeconds?: number; mentions?: string[] }> {
+    // Persona resolution: Min Avo for AVOID_CITY tournaments (BOT_PERSONA
+    // env can force either persona), Omak Peak otherwise.
+    const persona = await resolveBotPersona(this.deps.db);
+
     const trimmed = userMessage.trim();
     if (!trimmed) {
-      return { replyText: OMAK_PEAK_INTRO, rateLimited: false };
+      return { replyText: persona === 'min_avo' ? MIN_AVO_INTRO : OMAK_PEAK_INTRO, rateLimited: false };
     }
 
     const gate = this.rateLimiter.check(senderRawAddress);
     if (!gate.allowed) {
       const secs = Math.ceil(gate.retryAfterMs / 1000);
+      const cooldownText =
+        persona === 'min_avo'
+          ? `⏳ Sabar ya, Min Avo lagi cooldown. Kamu baru aja nanya dua kali berturut-turut — coba lagi dalam *${secs} detik* ya. (Batas: 2x per menit per user.)`
+          : `⏳ Sabar ya, Omak Peak lagi cooldown. Kamu baru aja nanya dua kali berturut-turut — ` +
+            `coba lagi dalam *${secs} detik* biar quota-nya balik. (Batas: 2x per menit per user.)`;
       return {
-        replyText:
-          `⏳ Sabar ya, Omak Peak lagi cooldown. Kamu baru aja nanya dua kali berturut-turut — ` +
-          `coba lagi dalam *${secs} detik* biar quota-nya balik. (Batas: 2x per menit per user.)`,
+        replyText: cooldownText,
         rateLimited: true,
         retryAfterSeconds: secs,
       };
@@ -373,7 +425,9 @@ export class OmakPeakService {
     if (!this.deps.providerRouter) {
       return {
         replyText:
-          '⚠️ Maaf, aku lagi nggak bisa nyambung ke AI provider-ku. Coba sebentar lagi, atau tanya Panitia Arya langsung soal hal yang urgent.',
+          persona === 'min_avo'
+            ? '⚠️ Maaf ya, Min Avo lagi nggak bisa nyambung ke AI provider-ku. Coba sebentar lagi, atau hubungi Admin panitia (Arya 0895-0563-0895) untuk hal yang urgent.'
+            : '⚠️ Maaf, aku lagi nggak bisa nyambung ke AI provider-ku. Coba sebentar lagi, atau tanya Panitia Arya langsung soal hal yang urgent.',
         rateLimited: false,
       };
     }
@@ -415,7 +469,10 @@ export class OmakPeakService {
       }));
     }
 
-    const { system_prompt, prompt } = buildOmakPeakPrompt(context, trimmed);
+    const { system_prompt, prompt } =
+      persona === 'min_avo'
+        ? buildMinAvoPrompt(context, trimmed)
+        : buildOmakPeakPrompt(context, trimmed);
 
     try {
       const response = await this.deps.providerRouter.execute<string>({
@@ -457,14 +514,18 @@ export class OmakPeakService {
       if (err instanceof AllProvidersFailedError) {
         return {
           replyText:
-            '⚠️ Aku lagi nggak bisa nyambung ke AI provider-ku (semuanya lagi bermasalah). Coba sebentar lagi — kalau urgent, tanya Panitia Arya langsung.',
+            persona === 'min_avo'
+              ? '⚠️ Aku (Min Avo) lagi nggak bisa nyambung ke AI provider-ku (semuanya lagi bermasalah). Coba sebentar lagi — kalau urgent, hubungi Admin panitia (Arya 0895-0563-0895 / Benned 0813-7274-7250).'
+              : '⚠️ Aku lagi nggak bisa nyambung ke AI provider-ku (semuanya lagi bermasalah). Coba sebentar lagi — kalau urgent, tanya Panitia Arya langsung.',
           rateLimited: false,
         };
       }
       const msg = err instanceof AIError ? err.message : String(err);
       return {
         replyText:
-          `⚠️ Aku sempat mau jawab tapi ada gangguan teknis (${msg.slice(0, 80)}). Coba ulang ya, atau tanya Panitia Arya.`,
+          persona === 'min_avo'
+            ? `⚠️ Min Avo sempat mau jawab tapi ada gangguan teknis (${msg.slice(0, 80)}). Coba ulang ya, atau hubungi Admin panitia.`
+            : `⚠️ Aku sempat mau jawab tapi ada gangguan teknis (${msg.slice(0, 80)}). Coba ulang ya, atau tanya Panitia Arya.`,
         rateLimited: false,
       };
     }
@@ -492,6 +553,31 @@ const RULES_SUMMARY = `Aturan inti Gojiha Tournament (Flash Peak):
   • Jam kickoff spesifik bebas disepakati bersama delegasi kedua tim selama selesai sebelum 19:59 WIB.
 - Cutoff harian: 19:59 WIB — fixture yang belum selesai pas cutoff otomatis dinyatakan Double Walkover (D-031 babak grup, 0 poin) atau Kalah Ganda (D-032 babak KO).
 - Best Goalkeeper Award: DITANGGUHKAN sementara untuk season ini atas keputusan panitia. Penghargaan aktif: Golden Boot, Top Assist, Best Defender.`;
+
+/**
+ * Aturan inti Avoid City Tournament S1 — grounded STRICTLY in
+ * docs/avoid-city/RULESBOOK.md so the Min Avo persona never leaks Gojiha's
+ * 8-minute / 21:00 / 10-minute-WO defaults.
+ */
+const AVOID_CITY_RULES_SUMMARY = `Aturan inti Avoid City Tournament Season 1 (Flash Peak):
+- Info: Kuota 24 tim (first come first serve) • HTM Rp 12.000/tim via QRIS • Prizepool Rp 300.000 (Juara 1 Rp 150.000, Juara 2 Rp 90.000, Juara 3 Rp 60.000) • Kontak: Arya 0895-0563-0895, Benned 0813-7274-7250.
+- Roster: 5 inti + maks 4 cadangan (total maks 9 pemain). Wajib main dengan Nickname & UID terdaftar (joki/UID tak terdaftar = DISKUALIFIKASI). Dilarang hero/karakter kembar dalam 1 tim saat bertanding. Pendaftaran/ubah roster via Admin (WA 0895-0563-0895) — bukan via bot.
+- Timeline: Reg 30 Nov–15 Des 2026 • Close Reg 15 Des 18.00 WIB • TM & Draw 15 Des 20.00 WIB • 24 Besar 16 Des • 12 Besar 17 Des • 6 Besar 18 Des • SF, 3rd & Final 19 Des 2026 (Live Stream mulai 20.00 WIB).
+- 24 Besar: 2 bagan (Bagan Kiri 12 tim / 6 match M-L1..M-L6; Bagan Kanan 12 tim / 6 match M-R1..M-R6). BO1 durasi 7 menit.
+- 12 Besar: pemenang tiap bagan dipasangkan (M12-L1..L3 kiri; M12-R1..R3 kanan). Tetap BO1 7 menit.
+- TIDAK ADA SERI di 24 & 12 Besar: seri saat 7 menit berakhir = Golden Goal (1 gol = menang); masih seri = wajib Rematch.
+- 6 Besar: 6 pemenang dibagi 2 Mini-Grup — Grup X (3 pemenang Bagan Kiri) & Grup Y (3 pemenang Bagan Kanan). Round-robin BO1 7 menit (tiap tim main 2x); seri SAH: Menang 3 / Seri 1 / Kalah 0 poin. Top 2 tiap grup lolos Semifinal. Tie-breaker: 1) Poin 2) Selisih Gol 3) Gol Dicetak 4) Head-to-Head 5) Segitiga Seri Identik = 1 Match Golden Goal 3 menit.
+- Semifinal silang: SF1 = Juara Grup X vs Runner-up Grup Y; SF2 = Juara Grup Y vs Runner-up Grup X. 3rd Place = Kalah SF1 vs Kalah SF2. Grand Final = Pemenang SF1 vs Pemenang SF2. Semua BO3 (first to 2 wins), game seri wajib replay.
+- Room & WO: tim kiri/atas di jadwal = Host Room (SF & Final: room dibuat Host/Streamer panitia). Toleransi keterlambatan 5 MENIT sejak pemanggilan; lewat itu lawan bisa klaim WO dengan bukti screenshot lobi + chat pemanggilan; pemenang WO menang 3–0.
+- Jam tanding: window 20.00–21.00 WIB; tim bertanding mandiri dan wajib kirim screenshot papan skor akhir ke grup WA dengan caption [Babak/Grup] Tim A (Skor) vs (Skor) Tim B.
+- PENTING: aturan ini menggantikan total aturan turnamen lain. Angka resmi yang selalu dipakai: durasi game 7 menit, jam 20.00 WIB (window 20.00-21.00), WO 5 menit, final BO3. Jangan pernah menyatakan angka lain sebagai aturan turnamen ini.`;
+
+/** Rules summary for the CHIT_CHAT fast path, per tournament format. */
+function getChitChatRulesSummary(isAvoidCity: boolean): string {
+  return isAvoidCity
+    ? 'Turnamen Avoid City Tournament S1 (Flash Peak): 24 Besar ➔ 12 Besar (BO1 7 menit, tanpa seri/Golden Goal) ➔ 6 Besar Mini-Grup (seri sah) ➔ Semifinal & Final BO3. Jam tanding 20.00–21.00 WIB, WO 5 menit.'
+    : 'Turnamen Flash Peak (Gojiha Tournament Season 1): 4v4 arcade street football, matchday harian dengan batas cutoff 19:59 WIB.';
+}
 
 function formatRoundLabel(roundCode: string | null | undefined): string {
   if (!roundCode) return '-';
@@ -581,6 +667,7 @@ export async function buildOmakPeakContext(
   const tournamentId = String(tRow.id);
   const tournamentName = String(tRow.name);
   const tournamentStatus = String(tRow.status);
+  const tournamentIsAvoidCity = String(tRow.config_json ?? '').includes('AVOID_CITY');
 
   let config: Partial<{
     kickoff_time: string;
@@ -635,9 +722,11 @@ export async function buildOmakPeakContext(
     current_round_code: currentRoundCode,
     current_round_label: formatRoundLabel(currentRoundCode),
     wib_now: wibNow,
-    cutoff_time: cutoffTime,
+    cutoff_time: tournamentIsAvoidCity ? '21:00 WIB (akhir window tanding 20.00-21.00)' : cutoffTime,
     time_remaining_to_cutoff: timeRemaining,
-    matchday_policy: 'Sistem matchday harian 24 jam dengan batas cutoff pukul 19:59 WIB. Setiap ronde berlangsung hingga cutoff 19:59 WIB. Waktu tanding ditentukan atas kesepakatan delegasi kedua tim sebelum batas cutoff 19:59 WIB.',
+    matchday_policy: tournamentIsAvoidCity
+      ? 'Avoid City S1 bertanding per fase harian (24 Besar 16 Des, 12 Besar 17 Des, 6 Besar 18 Des, SF/3rd/Final 19 Des 2026) dalam window 20.00-21.00 WIB. Tim bertanding mandiri dan wajib mengirim screenshot papan skor akhir ke grup WA.'
+      : 'Sistem matchday harian 24 jam dengan batas cutoff pukul 19:59 WIB. Setiap ronde berlangsung hingga cutoff 19:59 WIB. Waktu tanding ditentukan atas kesepakatan delegasi kedua tim sebelum batas cutoff 19:59 WIB.',
     kickoff_time: config.kickoff_time,
     confirmation_deadline: config.confirmation_deadline,
     grace_period_minutes: config.grace_period_minutes,
@@ -660,7 +749,7 @@ export async function buildOmakPeakContext(
       team_rosters: [],
       quiz_leaderboard: [],
       qna_entries: [],
-      rules_summary: 'Turnamen Flash Peak (Gojiha Tournament Season 1): 4v4 arcade street football, matchday harian dengan batas cutoff 19:59 WIB.',
+      rules_summary: getChitChatRulesSummary(tournamentIsAvoidCity),
     };
   }
 
@@ -681,7 +770,7 @@ export async function buildOmakPeakContext(
       team_rosters: [],
       quiz_leaderboard: [],
       qna_entries: [],
-      rules_summary: RULES_SUMMARY,
+      rules_summary: tournamentIsAvoidCity ? AVOID_CITY_RULES_SUMMARY : RULES_SUMMARY,
       game_knowledge: gameKnowledge,
     };
   }
@@ -1010,7 +1099,7 @@ export async function buildOmakPeakContext(
     team_rosters: finalRosters,
     quiz_leaderboard,
     qna_entries,
-    rules_summary: RULES_SUMMARY,
+    rules_summary: tournamentIsAvoidCity ? AVOID_CITY_RULES_SUMMARY : RULES_SUMMARY,
     game_knowledge: finalGameKnowledge,
   };
 }

@@ -3873,3 +3873,43 @@ emotron-super-vl-120b.
 - `npx tsc --noEmit`: Exit code 0 (bersih).
 - `npm run build`: Exit code 0 (bersih).
 - `npx vitest run tests/`: **28 test files PASS, 435/435 tests PASS** (termasuk `tests/integration/ko_routing_guards.test.ts`, `tests/integration/ko_sideswap.test.ts`, `tests/integration/fix2_audit_regression.test.ts`, dan `tests/unit/reports.test.ts`).
+
+
+---
+
+## 2026-12-07 — Session 24: Avoid City Tournament S1 — AVOID_CITY competition mode, Min Avo persona, Markdown roster sync CLI & dual-mode hardening
+### 1. Tujuan
+Mengimplementasikan format kompetisi `AVOID_CITY` untuk Turnamen *Avoid City Season 1* (fork TurFpeak/Gojiha) di samping `GROUP_AND_KNOCKOUT` yang tetap berjalan utuh, sesuai `docs/avoid-city/RULESBOOK.md`, `BROADCAST_TEMPLATES.md`, dan `PESERTA_MD_FORMAT_EXAMPLE.md`:
+  1. Mode kompetisi baru: 24 Besar (BO1, Bagan Kiri/Kanan, seeded BYE) → 12 Besar (BO1) → 6 Besar Mini-Grup X & Y (round-robin, seri sah) → Semifinal silang / 3rd Place / Grand Final BO3.
+  2. Formatters WhatsApp mobile-friendly (BROADCAST_TEMPLATES §5) + perintah `!bagan` / `!gg`.
+  3. Workflow roster manual (CLI `sync-peserta` untuk file `.md`, tanpa perintah registrasi peserta).
+  4. Rebrand persona `!ai` menjadi *Min Avo* untuk turnamen AVOID_CITY (grounded RULESBOOK; anti prompt-injection).
+  5. Isolasi dual-mode via env vars + hardening (migrasi 011: series BO1 + `players.game_uid`).
+
+### 2. Perubahan Konkret
+- **`src/shared/types/index.ts` & `src/shared/schemas/index.ts`**: `TournamentConfig.format` (`GROUP_AND_KNOCKOUT | AVOID_CITY`), `SeriesFormat` kini `BO1 | BO3 | BO5` (target_wins 1–3).
+- **`src/competition/tournament.ts`**: `validateCompetitionFormat` menerima `AVOID_CITY`; `AVOID_CITY_CONFIG_DEFAULTS` (7 menit, 20:00, WO 5 menit, 3/1/0, WO 3-0, ko_transfer closed); format disimpan di `config_json`.
+- **`migrations/011_avoid_city.sql`**: series CHECK (`BO1`,`BO3`,`BO5`; target_wins 1–3) + kolom `players.game_uid` dengan unique index turnamen (enforcement UID, RULESBOOK §3.2).
+- **`src/competition/avoid-city.ts` (baru)**: engine penuh — `prepareAvoidCity24Besar` (split acak/crypto Fisher-Yates, 12 slot per bagan, BYE seeded bersih bila < 24 tim, label M-L1..M-L6/M-R1..M-R6, host = sisi kiri), `advanceAvoidCityPhase` (state machine 24→12→Mini-Grup→SF→3rd/Final→COMPLETED), `deriveAvoidCitySemifinalists` (tie-breaker RULESBOOK §4.B + flag Segitiga Seri Identik), `resolveMiniGroupTie` (`!gg`), struktur fase dipersist di `group_draws` (algoritma `AVOID_CITY_*`).
+- **`src/competition/series.ts` / `fixtures.ts` / `standings.ts` / `walkover.ts`**: BO1 di `evaluateSeriesProgress` & pipeline KO (`ko-evidence-pipeline.ts`), `createKnockoutFixtureWithSeries` (round code & format eksplisit), flag `three_way_identical_tie` di standings, komentar WO target BO1.
+- **`src/application/tournament-commands.ts`**: `!createtournament [avoidcity]`; cabang AVOID_CITY pada `!draw` (undi 24 Besar + umumkan bagan) & `!startknockout` (advance fase); `!bagan` (bracket tree + klasemen mini-grup + pohon SF/Final); `!gg`; blokir `!onboarding`/`!daftarroster`/`!daftarpemain`/`!gantipemain`/`!koroster` + registrasi `!roster` (arahkan ke Admin 0895-0563-0895) sambil menjaga read-only `!roster`/`!tim`/`!peserta`; `!rule` versi Avoid City; `!standings` Mini-Grup X/Y (§5.E).
+- **`src/whatsapp/formatters.ts`**: `formatRegisteredTeamList` (§5.A), `formatTeamRoster` (§5.B, +UID), `formatAvoidCityBracketTree` (§5.C, `(Host)`), `formatOfficialMatchReport` (§5.D `[OFFICIAL]`), `formatMiniGroupStandings` (§5.E, 1️⃣..3️⃣ + divider Top 2 + warning Golden Goal), `formatSemifinalBracketTree` (§5.F).
+- **`src/ai/prompts/min-avo.ts` (baru) + `src/application/omak-peak.ts`**: persona *Min Avo* (resolve `BOT_PERSONA` env / format turnamen aktif), system prompt grounded RULESBOOK (prizepool Rp 300k, HTM Rp 12k, 24 tim, timeline 30 Nov–19 Des 2026, 24→12→6→BO3, WO 5 menit, kontak Arya & Benned; instruksi eksplisit ANTI kebocoran angka Gojiha), intro/rate-limit/fallback Min Avo, `AVOID_CITY_RULES_SUMMARY` untuk trusted context + kebijakan matchday 20.00–21.00; routing mention "Min Avo" di `src/index.ts` (`AI_CHAT`).
+- **`src/cli/sync_peserta.ts` (baru) + `package.json`**: `npm run sync-peserta -- --peserta-dir <path>`; parser Markdown dinamis (tabel 6 kolom & 8 kolom via deteksi header `Nickname In-Game`+`UID`, lewati `*(Kosong)*`, normalisasi `628xxx`/`08xxx`/JID/`@lid`, posisi GK dari Posisi/Role/Keterangan), validasi lintas tim (UID & nickname duplikat) SEBELUM tulis, upsert idempoten tim/delegasi/identitas/pemain (tanpa DELETE — riwayat pertandingan utuh), `--dry-run`.
+- **`.env.example` + `docs/avoid-city/OPERATIONS.md`**: blok isolasi dual-mode (`WA_AUTH_STATE_DIR`, `WA_CENTRAL_GROUP_JID`, `WA_ORGANIZER_JID`, `TURSO_DATABASE_URL`, `BOT_PERSONA`) + runbook deployment.
+
+### 3. Verifikasi Empiris
+- `npx tsc --noEmit`: exit 0.
+- `npm run build`: exit 0.
+- `npm run lint`: **0 errors** (16 warnings — sama dengan baseline; tidak ada warning baru).
+- `npm test`: **37 test files, 508/508 tests PASS** (baseline Gojiha 463 tetap hijau + 45 test baru):
+  - `tests/unit/avoid_city_draw.test.ts` (7): split 24/20/23 tim, label M-L/M-R, BO1 target 1, host kiri, min 12 tim, idempoten.
+  - `tests/unit/avoid_city_tiebreakers.test.ts` (6): GD, GF, H2H (bukan alfabetis), flag segitiga identik, non-false-positive, poin 3/1/0.
+  - `tests/integration/avoid_city_lifecycle.test.ts` (3): siklus penuh 24→12→Mini-Grup (seri sah + WO grup 3-0/3 poin)→SF BO3 (replay seri)→3rd→Final→juara & status COMPLETED; fixture pending; Golden Goal 3-way tie + resolusi `!gg`.
+  - `tests/unit/sync_peserta.test.ts` (9): parser 6-kolom & 8-kolom, normalisasi telepon, duplikat UID ditolak, sync DB (turnamen AVOID_CITY dibuat, VERIFIED, game_uid, JID+LID), idempoten, riwayat game utuh, dry-run.
+  - `tests/unit/min_avo.test.ts` (10): resolusi persona (default/override/tanpa turnamen), grounding RULESBOOK, anti-leak angka Gojiha, delimeter `<untrusted_user_message>` (injeksi hanya di user prompt), rules summary AVOID_CITY.
+  - `tests/integration/avoid_city_commands.test.ts` (10): `!createtournament avoidcity`, `!draw` (< 12 tim ditolak; 16 tim + `!bagan`), blokir perintah registrasi (arah Admin 0895-0563-0895), read-only `!roster` (+UID), `!tim`/`!peserta` (X/24 Tim), `!rule` (7 menit/5 MENIT/Rp 300.000, tanpa angka Gojiha), mention "Min Avo" → `AI_CHAT`, `!help` memuat `!bagan`/`!gg`, `!standings X`.
+
+### 4. Status Gap / Catatan
+- Golden Goal 3 menit untuk segitiga seri dicatat manual panitia via `!gg` (match fisik di luar sistem) — sesuai desain RULESBOOK; tidak ada tabel tambahan.
+- Double-loss pada 12 Besar (edge case) memblokir pembentukan Mini-Grup dengan pesan error actionable (organizer menyelesaikan via rematch/`!kores`/`!override`).

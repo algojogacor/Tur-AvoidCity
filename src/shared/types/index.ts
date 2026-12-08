@@ -25,11 +25,21 @@ export type TournamentStatus =
   | 'COMPLETED'
   | 'ARCHIVED';
 
+export type TournamentFormat = 'GROUP_AND_KNOCKOUT' | 'AVOID_CITY';
+
 export interface TournamentConfig {
+  /**
+   * Competition format of this tournament.
+   * - GROUP_AND_KNOCKOUT: Gojiha default (group stage then seeded knockout).
+   * - AVOID_CITY: Avoid City Tournament S1 (24 Besar -> 12 Besar KO ->
+   *   6 Besar mini-groups X/Y -> SF/3rd Place/Final BO3) per
+   *   docs/avoid-city/RULESBOOK.md.
+   */
+  format?: TournamentFormat;
   game_duration_minutes: number;
-  kickoff_time: string; // e.g. "21:00"
+  kickoff_time: string; // e.g. "21:00" (Gojiha) / "20:00" (Avoid City)
   confirmation_deadline: string; // e.g. "20:00"
-  grace_period_minutes: number;
+  grace_period_minutes: number; // 10 (Gojiha) / 5 (Avoid City WO tolerance)
   report_window_minutes: number;
   group_qualifiers_per_group: number; // default: 2 (FR-COMP-011)
   points_win: number; // default: 3
@@ -247,10 +257,10 @@ export interface Fixture {
 }
 
 // =============================================================================
-// Series (Knockout BO3 / BO5)
+// Series (Knockout BO1 / BO3 / BO5)
 // =============================================================================
 
-export type SeriesFormat = 'BO3' | 'BO5';
+export type SeriesFormat = 'BO1' | 'BO3' | 'BO5';
 export type SeriesStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
 
 export interface Series {
