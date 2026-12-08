@@ -20,9 +20,9 @@
 * **Extended Registration:** 30 November – 15 Desember 2026
 * **Close Registration:** Selasa, 15 Desember 2026 (18.00 WIB)
 * **Technical Meeting (TM) & Drawing:** Selasa, 15 Desember 2026 (20.00 WIB)
-* **Kick-Off (24 Besar):** Rabu, 16 Desember 2026 (20.00 – 21.00 WIB)
-* **Babak 12 Besar:** Kamis, 17 Desember 2026 (20.00 – 21.00 WIB)
-* **Babak 6 Besar (Mini-Grup):** Jumat, 18 Desember 2026 (20.00 – 21.00 WIB)
+* **Kick-Off (24 Besar):** Rabu, 16 Desember 2026 (19.00 – 22.00 WIB)
+* **Babak 12 Besar:** Kamis, 17 Desember 2026 (19.00 – 22.00 WIB)
+* **Babak 6 Besar (Mini-Grup):** Jumat, 18 Desember 2026 (19.00 – 22.00 WIB)
 * **Semifinal, 3rd Place & Grand Final (Live Stream):** Sabtu, 19 Desember 2026 (20.00 WIB – Selesai)
 
 ---
@@ -43,8 +43,8 @@
 * **Sistem Match:** **BO1 (Best of 1), durasi 7 Menit**.
 * **Aturan Seri (*Golden Goal*):**
   * Tidak ada hasil imbang. Jika skor seri saat waktu 7 menit berakhir, diberlakukan **Golden Goal (1 Poin = Menang)**.
-  * Jika dalam fase Golden Goal skor masih tetap imbang hingga waktu berakhir, wajib **Rematch langsung** (mendapat pengecualian toleransi selesai di atas jam 21.00 WIB).
-* **Pelaksanaan:** Tidak disiarkan *live*; tim bertanding mandiri dalam window waktu **20.00 – 21.00 WIB** dan wajib mengirim screenshot papan skor akhir ke grup WA resmi.
+  * Jika dalam fase Golden Goal skor masih tetap imbang hingga waktu berakhir, wajib **Rematch langsung** (mendapat pengecualian toleransi selesai di atas jam 22.00 WIB).
+* **Pelaksanaan:** Tidak disiarkan *live*; tim bertanding mandiri dalam window waktu **19.00 – 22.00 WIB** dan wajib mengirim screenshot papan skor akhir ke grup WA resmi.
 
 ### B. Babak 6 Besar (Fase Mini-Grup)
 * 6 tim pemenang dari Babak 12 Besar dibagi menjadi **2 Mini-Grup**: **Grup X** (3 Tim) dan **Grup Y** (3 Tim).
@@ -71,8 +71,8 @@
 1. **Pembuatan Room:**
    * **Babak 24, 12, & 6 Besar:** Tim yang berada di posisi kiri/atas pada jadwal bertindak sebagai **Host Room** (atau sesuai kesepakatan kedua tim jika host utama terkendala kartu room).
    * **Babak Semifinal & Final:** Room dibuat oleh **Host/Streamer** panitia.
-2. **Toleransi Keterlambatan (WO):**
-   * Tim diberikan waktu persiapan maksimal **5 MENIT** sejak dipanggil oleh panitia atau sejak waktu tanding dimulai.
+2. **Jendela & Toleransi Keterlambatan (WO):**
+   * Jendela tanding & klaim WO dibuka pukul **19.00 – 22.00 WIB**. Tim diberikan waktu persiapan maksimal **5 MENIT** sejak dipanggil oleh panitia atau sejak waktu tanding yang disepakati dimulai.
    * Jika salah satu tim tidak hadir atau belum lengkap melebihi 5 menit tanpa konfirmasi sah, tim lawan berhak mengklaim **Walkover (WO)** (wajib melampirkan bukti screenshot lobi/room + chat pemanggilan). Tim pemenang WO tercatat menang dengan skor **3 - 0**.
 3. **Remake / Error Game:**
    * Jika terjadi *bug loading* atau error sistem game murni dalam **1 MENIT pertama**, pertandingan dapat diulang dengan bukti screenshot valid.

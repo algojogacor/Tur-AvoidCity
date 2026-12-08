@@ -74,7 +74,7 @@ describe('Min Avo prompt grounding (RULESBOOK.md) & prompt-injection resistance'
     expect(system_prompt).toContain('0895-0563-0895');
     expect(system_prompt).toContain('0813-7274-7250');
     expect(system_prompt).toContain('7 menit');
-    expect(system_prompt).toContain('20.00');
+    expect(system_prompt).toContain('19.00-22.00 WIB');
     expect(system_prompt).toContain('5 MENIT');
     expect(system_prompt).toContain('Golden Goal');
     expect(system_prompt).toContain('BO3');
@@ -144,7 +144,7 @@ describe('Trusted context rules for AVOID_CITY tournaments', () => {
     db.close();
   });
 
-  it('builds the Avoid City rules summary and 20:00-21:00 matchday policy', async () => {
+  it('builds the Avoid City rules summary and 19:00-22:00 matchday policy', async () => {
     const t = await createTournament(db, { name: 'Avoid City Tournament S1', format: 'AVOID_CITY' });
     // Register a verified team so the tournament resolver finds an active row.
     const now = new Date().toISOString();
@@ -158,8 +158,9 @@ describe('Trusted context rules for AVOID_CITY tournaments', () => {
     expect(context.rules_summary).toContain('Avoid City Tournament Season 1');
     expect(context.rules_summary).toContain('WO 5 menit');
     expect(context.rules_summary).not.toContain('cutoff pukul 19:59 WIB');
-    expect(context.tournament?.matchday_policy).toContain('20.00-21.00 WIB');
-    expect(context.tournament?.kickoff_time).toBe('20:00');
+    expect(context.tournament?.matchday_policy).toContain('19.00-22.00 WIB');
+    expect(context.tournament?.kickoff_time).toBe('19:00');
+    expect(context.tournament?.confirmation_deadline).toBe('22:00');
     expect(context.tournament?.grace_period_minutes).toBe(5);
   });
 });

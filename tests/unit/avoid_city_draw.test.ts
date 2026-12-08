@@ -44,7 +44,7 @@ describe('Avoid City 24 Besar Draw (AVOID_CITY format)', () => {
     return t.id;
   }
 
-  it('persists AVOID_CITY format and config defaults (7 minutes, 20:00, 5-minute WO grace)', async () => {
+  it('persists AVOID_CITY format and config defaults (7 minutes, 19:00-22:00, 5-minute WO grace)', async () => {
     const tournamentId = await createAvoidCityTournament();
 
     expect(await getTournamentFormat(db, tournamentId)).toBe('AVOID_CITY');
@@ -57,7 +57,8 @@ describe('Avoid City 24 Besar Draw (AVOID_CITY format)', () => {
     const config = JSON.parse(String(res.rows[0].config_json));
     expect(config.format).toBe('AVOID_CITY');
     expect(config.game_duration_minutes).toBe(7);
-    expect(config.kickoff_time).toBe('20:00');
+    expect(config.kickoff_time).toBe('19:00');
+    expect(config.confirmation_deadline).toBe('22:00');
     expect(config.grace_period_minutes).toBe(5);
     expect(config.points_win).toBe(3);
     expect(config.points_draw).toBe(1);

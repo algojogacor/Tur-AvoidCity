@@ -568,14 +568,14 @@ const AVOID_CITY_RULES_SUMMARY = `Aturan inti Avoid City Tournament Season 1 (Fl
 - TIDAK ADA SERI di 24 & 12 Besar: seri saat 7 menit berakhir = Golden Goal (1 gol = menang); masih seri = wajib Rematch.
 - 6 Besar: 6 pemenang dibagi 2 Mini-Grup — Grup X (3 pemenang Bagan Kiri) & Grup Y (3 pemenang Bagan Kanan). Round-robin BO1 7 menit (tiap tim main 2x); seri SAH: Menang 3 / Seri 1 / Kalah 0 poin. Top 2 tiap grup lolos Semifinal. Tie-breaker: 1) Poin 2) Selisih Gol 3) Gol Dicetak 4) Head-to-Head 5) Segitiga Seri Identik = 1 Match Golden Goal 3 menit.
 - Semifinal silang: SF1 = Juara Grup X vs Runner-up Grup Y; SF2 = Juara Grup Y vs Runner-up Grup X. 3rd Place = Kalah SF1 vs Kalah SF2. Grand Final = Pemenang SF1 vs Pemenang SF2. Semua BO3 (first to 2 wins), game seri wajib replay.
-- Room & WO: tim kiri/atas di jadwal = Host Room (SF & Final: room dibuat Host/Streamer panitia). Toleransi keterlambatan 5 MENIT sejak pemanggilan; lewat itu lawan bisa klaim WO dengan bukti screenshot lobi + chat pemanggilan; pemenang WO menang 3–0.
-- Jam tanding: window 20.00–21.00 WIB; tim bertanding mandiri dan wajib kirim screenshot papan skor akhir ke grup WA dengan caption [Babak/Grup] Tim A (Skor) vs (Skor) Tim B.
-- PENTING: aturan ini menggantikan total aturan turnamen lain. Angka resmi yang selalu dipakai: durasi game 7 menit, jam 20.00 WIB (window 20.00-21.00), WO 5 menit, final BO3. Jangan pernah menyatakan angka lain sebagai aturan turnamen ini.`;
+- Room & WO: tim kiri/atas di jadwal = Host Room (SF & Final: room dibuat Host/Streamer panitia). Jendela tanding & klaim WO 19.00–22.00 WIB; toleransi keterlambatan 5 MENIT sejak pemanggilan/janjian; lewat itu lawan bisa klaim WO dengan bukti screenshot lobi + chat pemanggilan; pemenang WO menang 3–0.
+- Jam tanding: window 19.00–22.00 WIB (24/12/6 Besar; SF/3rd/Final Live Stream mulai 20.00 WIB); tim bertanding mandiri dan wajib kirim screenshot papan skor akhir ke grup WA dengan caption [Babak/Grup] Tim A (Skor) vs (Skor) Tim B.
+- PENTING: aturan ini menggantikan total aturan turnamen lain. Angka resmi yang selalu dipakai: durasi game 7 menit, window tanding & WO 19.00–22.00 WIB (Live Stream Final 20.00 WIB), toleransi WO 5 menit, final BO3. Jangan pernah menyatakan angka lain sebagai aturan turnamen ini.`;
 
 /** Rules summary for the CHIT_CHAT fast path, per tournament format. */
 function getChitChatRulesSummary(isAvoidCity: boolean): string {
   return isAvoidCity
-    ? 'Turnamen Avoid City Tournament S1 (Flash Peak): 24 Besar ➔ 12 Besar (BO1 7 menit, tanpa seri/Golden Goal) ➔ 6 Besar Mini-Grup (seri sah) ➔ Semifinal & Final BO3. Jam tanding 20.00–21.00 WIB, WO 5 menit.'
+    ? 'Turnamen Avoid City Tournament S1 (Flash Peak): 24 Besar ➔ 12 Besar (BO1 7 menit, tanpa seri/Golden Goal) ➔ 6 Besar Mini-Grup (seri sah) ➔ Semifinal & Final BO3. Window tanding & WO 19.00–22.00 WIB (Live Final 20.00 WIB), toleransi WO 5 menit.'
     : 'Turnamen Flash Peak (Gojiha Tournament Season 1): 4v4 arcade street football, matchday harian dengan batas cutoff 19:59 WIB.';
 }
 
@@ -722,10 +722,10 @@ export async function buildOmakPeakContext(
     current_round_code: currentRoundCode,
     current_round_label: formatRoundLabel(currentRoundCode),
     wib_now: wibNow,
-    cutoff_time: tournamentIsAvoidCity ? '21:00 WIB (akhir window tanding 20.00-21.00)' : cutoffTime,
+    cutoff_time: tournamentIsAvoidCity ? '22:00 WIB (akhir window tanding & WO 19.00-22.00)' : cutoffTime,
     time_remaining_to_cutoff: timeRemaining,
     matchday_policy: tournamentIsAvoidCity
-      ? 'Avoid City S1 bertanding per fase harian (24 Besar 16 Des, 12 Besar 17 Des, 6 Besar 18 Des, SF/3rd/Final 19 Des 2026) dalam window 20.00-21.00 WIB. Tim bertanding mandiri dan wajib mengirim screenshot papan skor akhir ke grup WA.'
+      ? 'Avoid City S1 bertanding per fase harian (24 Besar 16 Des, 12 Besar 17 Des, 6 Besar 18 Des dalam window 19.00-22.00 WIB; SF/3rd/Final 19 Des 2026 Live Stream mulai 20.00 WIB). Tim bertanding mandiri dan wajib mengirim screenshot papan skor akhir ke grup WA.'
       : 'Sistem matchday harian 24 jam dengan batas cutoff pukul 19:59 WIB. Setiap ronde berlangsung hingga cutoff 19:59 WIB. Waktu tanding ditentukan atas kesepakatan delegasi kedua tim sebelum batas cutoff 19:59 WIB.',
     kickoff_time: config.kickoff_time,
     confirmation_deadline: config.confirmation_deadline,

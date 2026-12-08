@@ -56,8 +56,8 @@ describe('Avoid City WhatsApp commands (AVOID_CITY mode)', () => {
         JSON.stringify({
           format: 'AVOID_CITY',
           game_duration_minutes: 7,
-          kickoff_time: '20:00',
-          confirmation_deadline: '20:05',
+          kickoff_time: '19:00',
+          confirmation_deadline: '22:00',
           grace_period_minutes: 5,
           report_window_minutes: 15,
           group_qualifiers_per_group: 2,
@@ -264,6 +264,7 @@ describe('Avoid City WhatsApp commands (AVOID_CITY mode)', () => {
     expect(res.replyText).toContain('5 MENIT');
     expect(res.replyText).toContain('Rp 300.000');
     expect(res.replyText).toContain('Rp 48.000');
+    expect(res.replyText).toContain('19.00–22.00 WIB');
     expect(res.replyText).toContain('Rp 12.000');
     expect(res.replyText).toContain('BO3');
     expect(res.replyText).toContain('0813-7274-7250');

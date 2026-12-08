@@ -75,16 +75,16 @@ export function validateCompetitionFormat(format?: string): void {
 
 /**
  * Avoid City Tournament S1 competition defaults, grounded strictly in
- * docs/avoid-city/RULESBOOK.md: BO1 7 minutes, 20:00 WIB match window,
+ * docs/avoid-city/RULESBOOK.md: BO1 7 minutes, 19:00-22:00 WIB match & WO window,
  * 5-minute WO tolerance, 3/1/0 points for the 6 Besar mini-groups, and
  * KO roster transfer closed by default.
  */
 export const AVOID_CITY_CONFIG_DEFAULTS: Partial<TournamentConfig> = {
   game_duration_minutes: 7,
-  kickoff_time: '20:00',
-  // WO claims become valid at kickoff + grace (20:00 + 5 min = 20:05) per
-  // RULESBOOK.md §5.2 (5-minute preparation tolerance since the call).
-  confirmation_deadline: '20:05',
+  kickoff_time: '19:00',
+  // Match & WO claim window runs 19:00–22:00 WIB, with 5-minute preparation
+  // tolerance since the call per RULESBOOK.md §5.2.
+  confirmation_deadline: '22:00',
   grace_period_minutes: 5,
   group_qualifiers_per_group: 2,
   points_win: 3,
