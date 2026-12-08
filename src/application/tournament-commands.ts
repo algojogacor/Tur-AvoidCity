@@ -2574,6 +2574,7 @@ export function registerTournamentCommands(
           `     - SF1: Juara Grup X vs Runner-up Grup Y • SF2: Juara Grup Y vs Runner-up Grup X.`,
           `     - Perebutan Juara 3: Kalah SF1 vs Kalah SF2 • Grand Final: Menang SF1 vs Menang SF2.`,
           `     - Semua match fase ini *BO3* (first to 2 wins, 7 menit/game, game seri wajib replay) & disiarkan *LIVE STREAM*.`,
+          `   • _Jika Peserta < 24 Tim:_ Apabila jumlah tim tidak mencapai 24 tim, penyesuaian format & perubahan rule akan diumumkan menyusul oleh panitia (saat/sebelum Technical Meeting).`,
           ``,
           `3. ⏰ *Jadwal & Waktu Tanding:*`,
           `   • Kick-Off (24 Besar): Rabu, 16 Desember 2026, window *19.00–22.00 WIB*.`,
