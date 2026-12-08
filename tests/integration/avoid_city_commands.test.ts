@@ -263,6 +263,7 @@ describe('Avoid City WhatsApp commands (AVOID_CITY mode)', () => {
     expect(res.replyText).toContain('7 menit');
     expect(res.replyText).toContain('5 MENIT');
     expect(res.replyText).toContain('Rp 300.000');
+    expect(res.replyText).toContain('Rp 48.000');
     expect(res.replyText).toContain('Rp 12.000');
     expect(res.replyText).toContain('BO3');
     expect(res.replyText).toContain('0813-7274-7250');

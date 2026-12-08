@@ -560,7 +560,7 @@ const RULES_SUMMARY = `Aturan inti Gojiha Tournament (Flash Peak):
  * 8-minute / 21:00 / 10-minute-WO defaults.
  */
 const AVOID_CITY_RULES_SUMMARY = `Aturan inti Avoid City Tournament Season 1 (Flash Peak):
-- Info: Kuota 24 tim (first come first serve) • HTM Rp 12.000/tim via QRIS • Prizepool Rp 300.000 (Juara 1 Rp 150.000, Juara 2 Rp 90.000, Juara 3 Rp 60.000) • Kontak: Arya 0895-0563-0895, Benned 0813-7274-7250.
+- Info: Kuota 24 tim (first come first serve) • HTM Rp 12.000/tim via QRIS • Prizepool Rp 300.000 untuk 24 tim penuh (Juara 1 Rp 150.000, Juara 2 Rp 90.000, Juara 3 Rp 60.000); jika tim kurang dari 24, hadiah disesuaikan turun Rp 12.000 per slot kosong (contoh: 20 tim = turun Rp 48.000) • Kontak: Arya 0895-0563-0895, Benned 0813-7274-7250.
 - Roster: 5 inti + maks 4 cadangan (total maks 9 pemain). Wajib main dengan Nickname & UID terdaftar (joki/UID tak terdaftar = DISKUALIFIKASI). Dilarang hero/karakter kembar dalam 1 tim saat bertanding. Pendaftaran/ubah roster via Admin (WA 0895-0563-0895) — bukan via bot.
 - Timeline: Reg 30 Nov–15 Des 2026 • Close Reg 15 Des 18.00 WIB • TM & Draw 15 Des 20.00 WIB • 24 Besar 16 Des • 12 Besar 17 Des • 6 Besar 18 Des • SF, 3rd & Final 19 Des 2026 (Live Stream mulai 20.00 WIB).
 - 24 Besar: 2 bagan (Bagan Kiri 12 tim / 6 match M-L1..M-L6; Bagan Kanan 12 tim / 6 match M-R1..M-R6). BO1 durasi 7 menit.

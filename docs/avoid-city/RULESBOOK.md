@@ -8,7 +8,7 @@
 ## 1. Informasi Umum & Prizepool
 * **Kuota Peserta:** 24 Tim (Terbuka / *First Come, First Serve*)
 * **Biaya Pendaftaran (HTM):** Rp 12.000 / Tim (Pembayaran resmi via QRIS)
-* **Total Prizepool:** **Rp 300.000** *(Upgraded dari Rp 250.000)*
+* **Total Prizepool:** **Rp 300.000** *(Upgraded dari Rp 250.000 — berlaku untuk kuota penuh 24 tim; jika peserta kurang dari 24 tim, total hadiah disesuaikan berkurang Rp 12.000 per slot kosong, misalnya 20 tim → turun Rp 48.000 menjadi Rp 252.000)*
   * 🥇 **Juara 1:** Rp 150.000
   * 🥈 **Juara 2:** Rp 90.000
   * 🥉 **Juara 3:** Rp 60.000

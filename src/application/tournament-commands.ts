@@ -2384,6 +2384,7 @@ export function registerTournamentCommands(
           `   • Rekap skor & klasemen diproses otomatis oleh sistem AI panitia.`,
           `──────────────────────────────`,
           `💰 *Prizepool:* Total Rp 300.000 (Juara 1 Rp 150.000 • Juara 2 Rp 90.000 • Juara 3 Rp 60.000)`,
+          `   • _Penyesuaian Kuota:_ Prizepool Rp 300.000 berlaku untuk 24 tim penuh. Jika peserta di bawah 24 tim, total hadiah disesuaikan berkurang sebesar Rp 12.000 per slot kosong (contoh: jika hanya 20 tim, hadiah turun Rp 48.000 menjadi Rp 252.000).`,
           `📞 *Kontak Panitia:* Arya ${AVOID_CITY_ADMIN_WA} • Benned 0813-7274-7250`,
         ].join('\n'),
       };
