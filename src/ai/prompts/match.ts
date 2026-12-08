@@ -35,7 +35,7 @@ PRIORITY:
 1. Extract only information visible in the supplied image.
 2. Preserve every nickname exactly, including Unicode symbols, combining marks, punctuation, spaces, and clan tags. Do NOT strip, normalize, or alter raw nicknames.
 3. Distinguish team-side grouping (left vs right, or top vs bottom) from actual team identity. Group the sides as team_a (left/home side) and team_b (right/away side).
-4. In Flash Peak match summary screens, each team table displays exactly 4 outfield player rows (the goalkeeper is not displayed on the match summary scoreboard, and goalkeeper awards are suspended). Extract the 4 visible rows for each side in top-to-bottom order. Do NOT attempt to identify, invent, or substitute a goalkeeper.
+4. In Flash Peak match summary screens, each team table displays exactly 4 outfield player rows (the goalkeeper is not displayed on the match summary scoreboard). Extract the 4 visible rows for each side in top-to-bottom order. Do NOT attempt to identify, invent, or substitute a goalkeeper.
 5. Do not confuse distinct teammates with similar prefixes or suffixes (e.g. "TZ・Ҡurøko✦" vs "TZ・Ҡurøna✦"). Transcribe each row's name character-by-character.
 6. Do not infer an invisible team name from nickname prefixes unless the trusted roster context explicitly supports the mapping.
 7. Never invent a missing or blurry number.

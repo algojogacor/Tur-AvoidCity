@@ -398,4 +398,226 @@ describe('Avoid City WhatsApp commands (AVOID_CITY mode)', () => {
     expect(typoRoster.replyText).toContain('NOX APEX');
     expect(typoRoster.replyText).toContain('Roster belum disetor');
   });
+
+  it('!schedule displays 6 Besar Mini-Grup matches alongside completed 24/12 Besar KO fixtures', async () => {
+    const tournamentId = await createAvoidCityTournament();
+    await db.execute({ sql: `UPDATE tournaments SET status = 'ACTIVE' WHERE id = ?`, args: [tournamentId] });
+    const teams: string[] = [];
+    for (let i = 1; i <= 6; i++) {
+      teams.push(await seedVerifiedTeam(tournamentId, `Alpha ${i}`));
+    }
+    const now = new Date().toISOString();
+
+    // Completed Round of 24 fixture
+    await db.execute({
+      sql: `INSERT INTO fixtures (id, tournament_id, stage, group_id, round_code, team_a_id, team_b_id, left_side_team_id, scheduled_at, timezone, host_team_id, host_assignment_reason, status, created_at, updated_at)
+            VALUES (?, ?, 'KNOCKOUT', NULL, 'ROUND_OF_24', ?, ?, ?, ?, 'Asia/Jakarta', ?, 'DEFAULT_LEFT_SIDE', 'COMPLETED', ?, ?)`,
+      args: [randomUUID(), tournamentId, teams[0]!, teams[1]!, teams[0]!, now, teams[0]!, now, now],
+    });
+
+    // Mini-Grup X + Y fixtures
+    const drawId = randomUUID();
+    const gxId = randomUUID();
+    const gyId = randomUUID();
+    await db.execute({
+      sql: `INSERT INTO group_draws (id, tournament_id, status, group_config_json, eligible_team_snapshot_json, algorithm, algorithm_version, created_at, completed_at)
+            VALUES (?, ?, 'COMPLETED', '{}', '[]', 'DETERMINISTIC', '1.0', ?, ?)`,
+      args: [drawId, tournamentId, now, now],
+    });
+    await db.execute({
+      sql: `INSERT INTO groups (id, draw_id, group_code, display_order) VALUES (?, ?, 'X', 1), (?, ?, 'Y', 2)`,
+      args: [gxId, drawId, gyId, drawId],
+    });
+    await db.execute({
+      sql: `INSERT INTO fixtures (id, tournament_id, stage, group_id, round_code, team_a_id, team_b_id, left_side_team_id, scheduled_at, timezone, host_team_id, host_assignment_reason, status, created_at, updated_at)
+            VALUES (?, ?, 'GROUP', ?, 'MINI_GROUP_X', ?, ?, ?, ?, 'Asia/Jakarta', ?, 'DEFAULT_LEFT_SIDE', 'SCHEDULED', ?, ?),
+                   (?, ?, 'GROUP', ?, 'MINI_GROUP_Y', ?, ?, ?, ?, 'Asia/Jakarta', ?, 'DEFAULT_LEFT_SIDE', 'SCHEDULED', ?, ?)`,
+      args: [
+        randomUUID(), tournamentId, gxId, teams[0]!, teams[2]!, teams[0]!, now, teams[0]!, now, now,
+        randomUUID(), tournamentId, gyId, teams[3]!, teams[4]!, teams[3]!, now, teams[3]!, now, now,
+      ],
+    });
+
+    const app = createApp({ db, organizerPhone, centralGroupJid });
+    const res = await app.handleInboundMessage(createTextMessage(regularUserJid, centralGroupJid, '!schedule'));
+    expect(res.commandResult?.success).toBe(true);
+    expect(res.replyText).toContain('GRUP X');
+    expect(res.replyText).toContain('GRUP Y');
+    expect(res.replyText).toContain('*Alpha 1* vs *Alpha 3*');
+  });
+
+  it('requires !gg when Rank 2 vs Rank 3 tie identically and resolves Group X and Y independently', async () => {
+    const tournamentId = await createAvoidCityTournament();
+    await db.execute({ sql: `UPDATE tournaments SET status = 'ACTIVE' WHERE id = ?`, args: [tournamentId] });
+    const teamIds: string[] = [];
+    for (let i = 1; i <= 6; i++) {
+      teamIds.push(await seedVerifiedTeam(tournamentId, `Squad ${i}`));
+    }
+
+    const now = new Date().toISOString();
+    const draw24Id = randomUUID();
+    const draw12Id = randomUUID();
+    const drawId = randomUUID();
+    const gxId = randomUUID();
+    const gyId = randomUUID();
+    const miniJson = JSON.stringify({
+      group_x: [
+        { team_id: teamIds[0], team_name: 'Squad 1' },
+        { team_id: teamIds[1], team_name: 'Squad 2' },
+        { team_id: teamIds[2], team_name: 'Squad 3' },
+      ],
+      group_y: [
+        { team_id: teamIds[3], team_name: 'Squad 4' },
+        { team_id: teamIds[4], team_name: 'Squad 5' },
+        { team_id: teamIds[5], team_name: 'Squad 6' },
+      ],
+    });
+    await db.execute({
+      sql: `INSERT INTO group_draws (id, tournament_id, status, group_config_json, eligible_team_snapshot_json, algorithm, algorithm_version, result_json, created_at, completed_at)
+            VALUES (?, ?, 'COMPLETED', '{}', '[]', 'AVOID_CITY_24_BESAR', '1.0', '{}', ?, ?),
+                   (?, ?, 'COMPLETED', '{}', '[]', 'AVOID_CITY_12_BESAR', '1.0', '{}', ?, ?),
+                   (?, ?, 'COMPLETED', '{}', '[]', 'AVOID_CITY_MINI_GROUP', '1.0', ?, ?, ?)`,
+      args: [draw24Id, tournamentId, now, now, draw12Id, tournamentId, now, now, drawId, tournamentId, miniJson, now, now],
+    });
+    await db.execute({
+      sql: `INSERT INTO groups (id, draw_id, group_code, display_order) VALUES (?, ?, 'X', 1), (?, ?, 'Y', 2)`,
+      args: [gxId, drawId, gyId, drawId],
+    });
+
+    // Seed exact 2nd-vs-3rd tie in Group X (Squad 2 == Squad 3 on PTS/GD/GF & H2H 1-1)
+    // and exact 2nd-vs-3rd tie in Group Y (Squad 5 == Squad 6).
+    const rows = [
+      [gxId, teamIds[0]!, 1, 2, 2, 0, 0, 4, 1, 3, 6],
+      [gxId, teamIds[1]!, 2, 2, 0, 1, 1, 2, 3, -1, 1],
+      [gxId, teamIds[2]!, 3, 2, 0, 1, 1, 2, 3, -1, 1],
+      [gyId, teamIds[3]!, 1, 2, 2, 0, 0, 5, 0, 5, 6],
+      [gyId, teamIds[4]!, 2, 2, 0, 1, 1, 1, 3, -2, 1],
+      [gyId, teamIds[5]!, 3, 2, 0, 1, 1, 1, 3, -2, 1],
+    ] as const;
+    for (const [gid, tid, pos, p, w, d, l, gf, ga, gd, pts] of rows) {
+      await db.execute({
+        sql: `INSERT INTO group_members (group_id, team_id, draw_position) VALUES (?, ?, ?)`,
+        args: [gid, tid, pos],
+      });
+      await db.execute({
+        sql: `INSERT INTO standings (tournament_id, group_id, team_id, played, wins, draws, losses, goals_for, goals_against, goal_difference, points, head_to_head_points, computed_at, source_revision)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'test')`,
+        args: [tournamentId, gid, tid, p, w, d, l, gf, ga, gd, pts, now],
+      });
+    }
+
+    // Complete 1-1 draw between Rank 2 and Rank 3 in each group so H2H is deadlocked too.
+    for (const [gid, rcode, a, b] of [
+      [gxId, 'MINI_GROUP_X', teamIds[1]!, teamIds[2]!],
+      [gyId, 'MINI_GROUP_Y', teamIds[4]!, teamIds[5]!],
+    ] as const) {
+      const fId = randomUUID();
+      await db.execute({
+        sql: `INSERT INTO fixtures (id, tournament_id, stage, group_id, round_code, team_a_id, team_b_id, left_side_team_id, scheduled_at, timezone, host_team_id, host_assignment_reason, status, created_at, updated_at)
+              VALUES (?, ?, 'GROUP', ?, ?, ?, ?, ?, ?, 'Asia/Jakarta', ?, 'DEFAULT_LEFT_SIDE', 'COMPLETED', ?, ?)`,
+        args: [fId, tournamentId, gid, rcode, a, b, a, now, a, now, now],
+      });
+      await db.execute({
+        sql: `INSERT INTO games (id, fixture_id, series_id, game_number, status, team_a_score, team_b_score, winner_team_id, is_draw, is_walkover, walkover_type, evidence_status, created_at, updated_at)
+              VALUES (?, ?, NULL, 1, 'COMPLETED', 1, 1, NULL, 1, 0, 'NONE', 'VERIFIED', ?, ?)`,
+        args: [randomUUID(), fId, now, now],
+      });
+    }
+
+    const app = createApp({ db, organizerPhone, centralGroupJid });
+
+    // Before !gg, advancing to Semifinal blocks because Rank 2 vs Rank 3 are tied identically.
+    const blocked = await app.handleInboundMessage(createTextMessage(organizerJid, centralGroupJid, '!startknockout'));
+    expect(blocked.commandResult?.success).toBe(false);
+    expect(blocked.replyText).toContain('!gg');
+
+    // Resolve Group X first, then Group Y without overwriting X!
+    const ggX = await app.handleInboundMessage(createTextMessage(organizerJid, centralGroupJid, '!gg X Squad 1, Squad 2, Squad 3'));
+    expect(ggX.commandResult?.success).toBe(true);
+    const ggY = await app.handleInboundMessage(createTextMessage(organizerJid, centralGroupJid, '!gg Y Squad 4, Squad 6, Squad 5'));
+    expect(ggY.commandResult?.success).toBe(true);
+
+    const drawRow = await db.execute({ sql: `SELECT result_json FROM group_draws WHERE id = ?`, args: [drawId] });
+    const miniRes = JSON.parse(String(drawRow.rows[0].result_json));
+    expect(miniRes.tiebreak_resolutions.X.ordered_team_ids).toEqual([teamIds[0], teamIds[1], teamIds[2]]);
+    expect(miniRes.tiebreak_resolutions.Y.ordered_team_ids).toEqual([teamIds[3], teamIds[5], teamIds[4]]);
+
+    const ok = await app.handleInboundMessage(createTextMessage(organizerJid, centralGroupJid, '!startknockout'));
+    expect(ok.commandResult?.success).toBe(true);
+    expect(ok.replyText).toContain('SEMIFINAL');
+  });
+
+  it('keeps tournament ACTIVE when FINAL finishes before THIRD_PLACE, and allows !setstat without clobbering !setgk saves', async () => {
+    const tournamentId = await createAvoidCityTournament();
+    await db.execute({ sql: `UPDATE tournaments SET status = 'ACTIVE' WHERE id = ?`, args: [tournamentId] });
+    const t1 = await seedVerifiedTeam(tournamentId, 'Champ One');
+    const t2 = await seedVerifiedTeam(tournamentId, 'Runner Two');
+    const t3 = await seedVerifiedTeam(tournamentId, 'Bronze Three');
+    const t4 = await seedVerifiedTeam(tournamentId, 'Fourth Four');
+    const now = new Date().toISOString();
+
+    const pOutId = randomUUID();
+    const pGkId = randomUUID();
+    await db.execute({
+      sql: `INSERT INTO players (id, tournament_id, team_id, nickname_raw, nickname_nfc, nickname_search_key, position, roster_slot, roster_type, status, created_at, updated_at)
+            VALUES (?, ?, ?, 'AceStriker', 'AceStriker', 'acestriker', 'OUTFIELD', 2, 'STARTER', 'ACTIVE', ?, ?),
+                   (?, ?, ?, 'WallKeeper', 'WallKeeper', 'wallkeeper', 'GOALKEEPER', 1, 'STARTER', 'ACTIVE', ?, ?)`,
+      args: [pOutId, tournamentId, t1, now, now, pGkId, tournamentId, t1, now, now],
+    });
+
+    const finalFixId = randomUUID();
+    const thirdFixId = randomUUID();
+    const finalSeriesId = randomUUID();
+    const thirdSeriesId = randomUUID();
+    await db.execute({
+      sql: `INSERT INTO fixtures (id, tournament_id, stage, group_id, round_code, team_a_id, team_b_id, left_side_team_id, scheduled_at, timezone, host_team_id, host_assignment_reason, status, created_at, updated_at)
+            VALUES (?, ?, 'KNOCKOUT', NULL, 'FINAL', ?, ?, ?, ?, 'Asia/Jakarta', ?, 'DEFAULT_LEFT_SIDE', 'SCHEDULED', ?, ?),
+                   (?, ?, 'KNOCKOUT', NULL, 'THIRD_PLACE', ?, ?, ?, ?, 'Asia/Jakarta', ?, 'DEFAULT_LEFT_SIDE', 'SCHEDULED', ?, ?)`,
+      args: [finalFixId, tournamentId, t1, t2, t1, now, t1, now, now, thirdFixId, tournamentId, t3, t4, t3, now, t3, now, now],
+    });
+    await db.execute({
+      sql: `INSERT INTO series (id, fixture_id, format, target_wins, status, created_at, updated_at)
+            VALUES (?, ?, 'BO3', 2, 'IN_PROGRESS', ?, ?),
+                   (?, ?, 'BO3', 2, 'IN_PROGRESS', ?, ?)`,
+      args: [finalSeriesId, finalFixId, now, now, thirdSeriesId, thirdFixId, now, now],
+    });
+
+    const app = createApp({ db, organizerPhone, centralGroupJid });
+
+    // Record Final 2-0 win via !kores while THIRD_PLACE is still pending.
+    const f1 = await app.handleInboundMessage(createTextMessage(organizerJid, centralGroupJid, `!kores ${finalFixId} 1 3-1`));
+    expect(f1.commandResult?.success).toBe(true);
+    const f2 = await app.handleInboundMessage(createTextMessage(organizerJid, centralGroupJid, `!kores ${finalFixId} 2 2-0`));
+    expect(f2.commandResult?.success).toBe(true);
+
+    const midStatus = await db.execute({ sql: `SELECT status FROM tournaments WHERE id = ?`, args: [tournamentId] });
+    expect(String(midStatus.rows[0].status)).toBe('ACTIVE');
+
+    // Now record !setgk and !setstat on the Live Stream Final without clobbering saves!
+    const gkRes = await app.handleInboundMessage(createTextMessage(organizerJid, centralGroupJid, `!setgk WallKeeper 7`));
+    expect(gkRes.commandResult?.success).toBe(true);
+    const statRes = await app.handleInboundMessage(createTextMessage(organizerJid, centralGroupJid, `!setstat AceStriker 4 2 5`));
+    expect(statRes.commandResult?.success).toBe(true);
+    expect(statRes.replyText).toContain('4G / 2A / 5Def');
+
+    // Re-running !setgk + !setstat verifies neither clobbers the other and !awards displays both.
+    const awardsRes = await app.handleInboundMessage(createTextMessage(regularUserJid, centralGroupJid, '!awards'));
+    expect(awardsRes.commandResult?.success).toBe(true);
+    expect(awardsRes.replyText).toContain('AceStriker');
+    expect(awardsRes.replyText).toContain('WallKeeper');
+
+    // Finish THIRD_PLACE -> tournament now transitions to COMPLETED.
+    await app.handleInboundMessage(createTextMessage(organizerJid, centralGroupJid, `!kores ${thirdFixId} 1 2-1`));
+    await app.handleInboundMessage(createTextMessage(organizerJid, centralGroupJid, `!kores ${thirdFixId} 2 3-2`));
+    const endStatus = await db.execute({ sql: `SELECT status FROM tournaments WHERE id = ?`, args: [tournamentId] });
+    expect(String(endStatus.rows[0].status)).toBe('COMPLETED');
+
+    // !help in AVOID_CITY mode hides Gojiha commands and exposes Avoid City commands cleanly.
+    const helpRes = await app.handleInboundMessage(createTextMessage(organizerJid, centralGroupJid, '!help'));
+    expect(helpRes.commandResult?.success).toBe(true);
+    expect(helpRes.replyText).toContain('AVOID CITY TOURNAMENT S1');
+    expect(helpRes.replyText).toContain('!setstat');
+    expect(helpRes.replyText).not.toContain('*!drawknockout*');
+    expect(helpRes.replyText).not.toContain('*!advance*');
+  });
 });

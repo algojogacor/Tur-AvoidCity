@@ -157,19 +157,23 @@ export interface AvoidCityRound12Draw {
   total_teams: number;
 }
 
+export interface AvoidCityTiebreakResolution {
+  group_code: string;
+  ordered_team_ids: UUID[];
+  resolved_by: string;
+  resolved_at: string;
+}
+
 export interface AvoidCityMiniGroupDraw {
   kind: 'AVOID_CITY_MINI_GROUP';
   group_x: AvoidCitySlotTeam[];
   group_y: AvoidCitySlotTeam[];
   left_source: AvoidCitySlotTeam[];
   right_source: AvoidCitySlotTeam[];
-  /** Optional organizer resolution of an identical 3-way tie (Golden Goal match). */
-  tiebreak_resolution?: {
-    group_code: string;
-    ordered_team_ids: UUID[];
-    resolved_by: string;
-    resolved_at: string;
-  };
+  /** Optional organizer resolution of an identical tie (Golden Goal match). */
+  tiebreak_resolution?: AvoidCityTiebreakResolution;
+  /** Per-group resolutions (X and Y can both be resolved independently). */
+  tiebreak_resolutions?: Record<string, AvoidCityTiebreakResolution>;
 }
 
 export interface AvoidCityDrawMetaRow {
@@ -926,19 +930,28 @@ export async function deriveAvoidCitySemifinalists(
 
     const first = standings[0]!;
     const second = standings[1]!;
+    const third = standings[2];
 
-    // Identical tie at the qualifying cut: try the persisted Golden Goal
-    // resolution first; otherwise demand the deciding match (RULESBOOK §4.B).
+    // Identical tie at 1st/2nd OR at the 2nd/3rd qualifying cut: try the
+    // persisted Golden Goal resolution first; otherwise demand the deciding
+    // match (RULESBOOK §4.B) instead of alphabetical fallback.
+    const sameStats = (a: StandingWithTeamName, b: StandingWithTeamName) =>
+      a.points === b.points &&
+      a.goal_difference === b.goal_difference &&
+      a.goals_for === b.goals_for &&
+      a.head_to_head_points === b.head_to_head_points;
+
     const tieAtCut =
       first.three_way_identical_tie === true ||
-      (first.points === second.points &&
-        first.goal_difference === second.goal_difference &&
-        first.goals_for === second.goals_for &&
-        first.head_to_head_points === second.head_to_head_points);
+      second.three_way_identical_tie === true ||
+      sameStats(first, second) ||
+      (third ? sameStats(second, third) : false);
 
     if (tieAtCut) {
-      const resolution = miniDraw.tiebreak_resolution;
-      if (resolution && resolution.group_code === groupCode) {
+      const resolution =
+        miniDraw.tiebreak_resolutions?.[groupCode] ??
+        (miniDraw.tiebreak_resolution?.group_code === groupCode ? miniDraw.tiebreak_resolution : undefined);
+      if (resolution) {
         const resolvedOrder = resolution.ordered_team_ids
           .map((id) => standings.find((s) => s.team_id === id))
           .filter((s): s is StandingWithTeamName => Boolean(s));
@@ -958,8 +971,13 @@ export async function deriveAvoidCitySemifinalists(
           continue;
         }
       }
+      const tieSubject = third && sameStats(second, third) && !sameStats(first, second)
+        ? 'Peringkat 2 dan 3'
+        : third && sameStats(first, second) && sameStats(second, third)
+          ? 'Ketiga tim'
+          : 'Peringkat 1 dan 2';
       throw new Error(
-        `Peringkat 1 dan 2 di Grup ${groupCode} seri identik (poin, selisih gol, gol dicetak, head-to-head). ` +
+        `${tieSubject} di Grup ${groupCode} seri identik (poin, selisih gol, gol dicetak, head-to-head). ` +
           `Sesuai RULESBOOK §4.B wajib dilaksanakan *1 Match Penentuan Golden Goal (3 Menit)*, ` +
           `lalu Panitia mencatat urutan finalnya via *!gg ${groupCode} <Tim1>, <Tim2>, <Tim3>*.`
       );
@@ -1138,11 +1156,16 @@ export async function resolveMiniGroupTie(
     };
   }
 
-  miniDraw.tiebreak_resolution = {
+  const resolution: AvoidCityTiebreakResolution = {
     group_code: normalizedGroup,
     ordered_team_ids: orderedTeamIds,
     resolved_by: resolvedBy,
     resolved_at: new Date().toISOString(),
+  };
+  miniDraw.tiebreak_resolution = resolution;
+  miniDraw.tiebreak_resolutions = {
+    ...(miniDraw.tiebreak_resolutions ?? {}),
+    [normalizedGroup]: resolution,
   };
 
   await db.execute({

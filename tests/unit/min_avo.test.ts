@@ -13,6 +13,7 @@ import {
   type OmakPeakContext,
 } from '../../src/application/omak-peak.js';
 import { MatchdayService } from '../../src/application/matchday-service.js';
+import { EngagementService } from '../../src/application/engagement.js';
 
 const emptyContext: OmakPeakContext = {
   today_fixtures: [],
@@ -192,5 +193,95 @@ describe('Trusted context rules for AVOID_CITY tournaments', () => {
     const statusText = await matchday.formatMatchdayStatus();
     expect(statusText).toContain('19.00–22.00 WIB');
     expect(statusText).not.toContain('19:59 WIB');
+  });
+
+  it('persists Min Avo persona and populates top_goalkeepers even after tournament is COMPLETED', async () => {
+    const t = await createTournament(db, { name: 'Avoid City Tournament S1', format: 'AVOID_CITY' });
+    await db.execute({ sql: `UPDATE tournaments SET status = 'COMPLETED' WHERE id = ?`, args: [t.id] });
+    const now = new Date().toISOString();
+    const teamA = randomUUID();
+    const teamB = randomUUID();
+    await db.execute({
+      sql: `INSERT INTO teams (id, tournament_id, team_name, registration_status, created_at, updated_at)
+            VALUES (?, ?, 'Avoid Prime', 'VERIFIED', ?, ?), (?, ?, 'Nox Apex', 'VERIFIED', ?, ?)`,
+      args: [teamA, t.id, now, now, teamB, t.id, now, now],
+    });
+    const gkId = randomUUID();
+    await db.execute({
+      sql: `INSERT INTO players (id, tournament_id, team_id, nickname_raw, nickname_nfc, nickname_search_key, position, roster_slot, roster_type, status, created_at, updated_at)
+            VALUES (?, ?, ?, 'GloveKing', 'GloveKing', 'gloveking', 'GOALKEEPER', 1, 'STARTER', 'ACTIVE', ?, ?)`,
+      args: [gkId, t.id, teamA, now, now],
+    });
+    const fId = randomUUID();
+    const gId = randomUUID();
+    await db.execute({
+      sql: `INSERT INTO fixtures (id, tournament_id, stage, group_id, round_code, team_a_id, team_b_id, left_side_team_id, scheduled_at, timezone, host_team_id, host_assignment_reason, status, created_at, updated_at)
+            VALUES (?, ?, 'KNOCKOUT', NULL, 'FINAL', ?, ?, ?, ?, 'Asia/Jakarta', ?, 'DEFAULT_LEFT_SIDE', 'COMPLETED', ?, ?)`,
+      args: [fId, t.id, teamA, teamB, teamA, now, teamA, now, now],
+    });
+    await db.execute({
+      sql: `INSERT INTO games (id, fixture_id, series_id, game_number, status, team_a_score, team_b_score, winner_team_id, is_draw, is_walkover, walkover_type, evidence_status, created_at, updated_at)
+            VALUES (?, ?, NULL, 1, 'COMPLETED', 3, 1, ?, 0, 0, 'NONE', 'VERIFIED', ?, ?)`,
+      args: [gId, fId, teamA, now, now],
+    });
+    const rsId = randomUUID();
+    const rvId = randomUUID();
+    await db.execute({
+      sql: `INSERT INTO report_sessions (id, fixture_id, game_id, submitting_team_id, status, last_message_at, debounce_due_at, session_expires_at, created_at, updated_at)
+            VALUES (?, ?, ?, ?, 'DRAFT_READY', ?, ?, ?, ?, ?)`,
+      args: [rsId, fId, gId, teamA, now, now, now, now, now],
+    });
+    await db.execute({
+      sql: `INSERT INTO report_versions (id, report_session_id, fixture_id, version_number, status, extraction_json, validated_data_json, provenance, created_by, created_at)
+            VALUES (?, ?, ?, 1, 'LOCKED', '{}', '{}', 'MANUAL_ENTRY', 'test', ?)`,
+      args: [rvId, rsId, fId, now],
+    });
+    await db.execute({
+      sql: `INSERT INTO player_game_stats (id, game_id, player_id, team_id, rating, goals, assists, passes, defense_raw, goalkeeper_saves, source_report_version_id, is_award_eligible, created_at)
+            VALUES (?, ?, ?, ?, NULL, 0, 0, 0, 0, 11, ?, 1, ?)`,
+      args: [randomUUID(), gId, gkId, teamA, rvId, now],
+    });
+
+    const prevEnv = process.env.BOT_PERSONA;
+    delete process.env.BOT_PERSONA;
+    try {
+      expect(await resolveBotPersona(db)).toBe('min_avo');
+      const ctx = await buildOmakPeakContext(db, { intent: 'ALL' });
+      expect(ctx.tournament?.status).toBe('COMPLETED');
+      expect(ctx.top_goalkeepers?.[0]?.nickname).toBe('GloveKing');
+      expect(ctx.top_goalkeepers?.[0]?.saves).toBe(11);
+    } finally {
+      if (prevEnv !== undefined) process.env.BOT_PERSONA = prevEnv;
+    }
+  });
+
+  it('EngagementService uses Min Avo branding when BOT_PERSONA=min_avo', async () => {
+    const prevEnv = process.env.BOT_PERSONA;
+    process.env.BOT_PERSONA = 'min_avo';
+    try {
+      const mockRouter = {
+        execute: async () => ({ raw_text: 'Main bola di Flash Peak\nAvoid City paling asik!', provider: 'mock', model: 'mock', usage: {} }),
+      } as any;
+      const engagement = new EngagementService({ providerRouter: mockRouter });
+      const pantun = await engagement.generatePantun();
+      expect(pantun.success).toBe(true);
+      expect(pantun.text).toContain('Pantun Min Avo');
+      expect(pantun.text).not.toContain('Omak Peak');
+
+      const hype = await engagement.buildHypeRecap({
+        stage: 'KNOCKOUT',
+        team_a_name: 'A',
+        team_b_name: 'B',
+        team_a_score: 3,
+        team_b_score: 1,
+        context_summary: 'Final',
+        form_notes: [],
+      });
+      expect(hype).toContain('Min Avo:');
+      expect(hype).not.toContain('Omak Peak');
+    } finally {
+      if (prevEnv === undefined) delete process.env.BOT_PERSONA;
+      else process.env.BOT_PERSONA = prevEnv;
+    }
   });
 });

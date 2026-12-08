@@ -423,7 +423,7 @@ export async function resolveFixtureForWoClaim(
       '',
       'Pertandingan untuk klaim WO tidak dapat diidentifikasi secara otomatis.',
       'Mohon sebutkan nama tim lawan atau nomor match yang jelas.',
-      'Contoh: _"Min, kami klaim WO untuk Match 1 lawan Garuda FC karena tidak hadir 15 menit."_',
+      'Contoh: _"Min, kami klaim WO untuk Match 1 lawan Garuda FC karena tidak hadir 5 menit."_',
     ].join('\n'),
   };
 }
@@ -520,20 +520,22 @@ export class WoClaimSessionManager {
 
       this.clearPending(chatId);
 
+      const isGroupWo = Boolean(pending.groupId);
       const replyText = [
         `✅ *KLAIM WALKOVER (WO) DISAHKAN OLEH PANITIA*`,
         `──────────────────────────────`,
         `🏆 *Turnamen:* ${pending.tournamentName}`,
         `⚔️ *Pertandingan:* *${pending.teamAName}* vs *${pending.teamBName}*`,
         ``,
-        `⚠️ *Tim Forfeit / Kalah WO:* ${pending.forfeitingTeamName} (0 Poin)`,
-        `🎉 *Pemenang WO:* *${pending.reportingTeamName}* (*+3 Poin*)`,
+        `⚠️ *Tim Forfeit / Kalah WO:* ${pending.forfeitingTeamName}${isGroupWo ? ' (0 Poin)' : ''}`,
+        `🎉 *Pemenang WO:* *${pending.reportingTeamName}*${isGroupWo ? ' (*+3 Poin*)' : ''}`,
         `📊 *Skor Resmi:* ${outcome.score.team_a_score}–${outcome.score.team_b_score}`,
         `📝 *Alasan:* ${pending.reason}`,
         `👤 *Disahkan oleh:* Panitia Turnamen`,
         `──────────────────────────────`,
-        `📈 *Klasemen grup telah otomatis diperbarui.*`,
-        `💡 Ketik *!standings* untuk melihat klasemen terbaru.`,
+        isGroupWo
+          ? `📈 *Klasemen grup telah otomatis diperbarui.*\n💡 Ketik *!standings* untuk melihat klasemen terbaru.`
+          : `📈 *Status pertandingan knockout telah diperbarui (WO).*`,
       ].join('\n');
 
       return {

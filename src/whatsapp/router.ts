@@ -362,21 +362,54 @@ export class CommandRouter {
       description: 'Menampilkan daftar perintah yang tersedia',
       allowedInDm: true,
       allowedInGroup: true,
-      handler: (ctx) => {
+      handler: async (ctx) => {
+        // Detect AVOID_CITY format directly from active tournament when db is not passed
+        const isAvoidCityHelp = await (async () => {
+          try {
+            const dbRef = (this.identityResolver as unknown as { db?: { execute: (s: string) => Promise<{ rows: any[] }> } }).db;
+            if (!dbRef) return false;
+            const r = await dbRef.execute("SELECT config_json FROM tournaments ORDER BY CASE WHEN status NOT IN ('COMPLETED','ARCHIVED') THEN 0 ELSE 1 END, created_at DESC LIMIT 1");
+            const cfg = String(r.rows[0]?.config_json ?? '');
+            return cfg.includes('AVOID_CITY');
+          } catch {
+            return false;
+          }
+        })();
+
+        const aliasNames = new Set([
+          'team', 'tim', 'daftartim', 'peserta',
+          'info', 'turnamen',
+          'jadwal',
+          'rules', 'regulasi',
+          'daftarroster', 'daftarpemain',
+          'karturoom', 'hostroom',
+          'klaimwo', 'wo',
+          'confirm', 'batal', 'reject', 'tolak',
+          'kuis', 'topquiz', 'quizleaderboard', 'kuisleaderboard', 'topkuis',
+          'ronde', 'gkstats', 'setstats',
+          'advance', 'mulaiknockout', 'kodraw', 'drawko',
+          'bukatransfer', 'tutupganti', 'tutuptransfer', 'gantipemain', 'koroster',
+          'id',
+        ]);
+        const avoidCityHidden = new Set([
+          'onboarding', 'addteam', 'drawknockout', 'ganti', 'bukaganti',
+        ]);
+
         const available: string[] = [];
         for (const [cmd, def] of this.commands.entries()) {
-          if (def.requiredRole === 'ORGANIZER' && ctx.role !== 'ORGANIZER') {
-            continue;
-          }
-          if (def.requiredRole === 'DELEGATE' && ctx.role === 'UNKNOWN') {
-            continue;
-          }
-          available.push(`*!${cmd}* - ${def.description || 'Tidak ada deskripsi'}`);
+          if (aliasNames.has(cmd)) continue;
+          if (isAvoidCityHelp && avoidCityHidden.has(cmd)) continue;
+          if (def.requiredRole === 'ORGANIZER' && ctx.role !== 'ORGANIZER') continue;
+          if (def.requiredRole === 'DELEGATE' && ctx.role === 'UNKNOWN') continue;
+          available.push(`• *!${cmd}* — ${def.description || 'Tidak ada deskripsi'}`);
         }
 
+        const header = isAvoidCityHelp
+          ? '📋 *Daftar Perintah — AVOID CITY TOURNAMENT S1:*'
+          : '📋 *Daftar Perintah Flash Peak TMS:*';
         return {
           success: true,
-          responseText: `📋 *Daftar Perintah Flash Peak TMS:*\n\n${available.join('\n')}`,
+          responseText: `${header}\n\n${available.join('\n')}`,
         };
       },
     });
@@ -462,7 +495,7 @@ export class CommandRouter {
       } else if (ctx.role === 'DELEGATE') {
         lines.push(
           '',
-          '💡 _Identitas Anda sudah terverifikasi sebagai Delegate resmi — perintah delegate (mis. *!report*) siap digunakan._'
+          '💡 _Identitas Anda sudah terverifikasi sebagai Delegate resmi — siap melaporkan hasil match & klaim WO._'
         );
       } else {
         lines.push(

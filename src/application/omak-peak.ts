@@ -55,7 +55,7 @@ export async function resolveBotPersona(db: Client): Promise<BotPersona> {
 
   try {
     const res = await db.execute(
-      "SELECT config_json FROM tournaments WHERE status NOT IN ('COMPLETED','ARCHIVED') ORDER BY created_at DESC LIMIT 1"
+      "SELECT config_json FROM tournaments ORDER BY CASE WHEN status NOT IN ('COMPLETED','ARCHIVED') THEN 0 ELSE 1 END, created_at DESC LIMIT 1"
     );
     if (res.rows.length === 0) return 'omak_peak';
     const configJson = String((res.rows[0] as Record<string, unknown>).config_json ?? '');
@@ -164,9 +164,12 @@ export function classifyOmakPeakIntent(userMessage: string): OmakPeakIntent {
     'aturan', 'rules', 'quiz', 'kuis', 'raja kuis',
     'lolos', 'gugur', '8 besar', 'delapan besar', 'babak 8 besar', 'playoff', 'playoffs',
     'knockout', 'ko', 'fase grup', 'posisi', 'leaderboard', 'tabel', 'juara', 'tiket', 'slot',
+    '24 besar', '12 besar', '6 besar', 'mini grup', 'mini-grup', 'bagan', 'golden goal',
+    'prizepool', 'min avo', '3rd place', 'bronze', 'live stream', 'livestream',
     'kazekage', 'zodiac', 'apostles', 'yakigami', 'jestre', 'astra', 'lumina', 'nova',
     'inferno', 'venom', '7sins', 'bluelock', 'avoid', 'prime', 'impact', 'elite 8',
-    'elite8', 'hokage', 'raikage', 'moonbreaker', 'helix'
+    'elite8', 'hokage', 'raikage', 'moonbreaker', 'helix',
+    'rvg', 'revenger', 'nox', 'apex', 'abyss', 'evrosheim', 'leveling', 'chosen'
   ];
 
   const chitChatKeywords = [
@@ -641,9 +644,9 @@ export async function buildOmakPeakContext(
   const mode = getOmakPeakRoutingMode();
   const effectiveIntent: OmakPeakIntent = mode === 'MONOLITHIC' ? 'ALL' : (options?.intent ?? 'ALL');
 
-  // Active tournament (any non-terminal status).
+  // Active tournament (or latest completed/archived tournament so post-final !ai stays grounded).
   const tRes = await db.execute({
-    sql: "SELECT id, name, status, config_json FROM tournaments WHERE status NOT IN ('COMPLETED','ARCHIVED') ORDER BY created_at DESC LIMIT 1",
+    sql: "SELECT id, name, status, config_json FROM tournaments ORDER BY CASE WHEN status NOT IN ('COMPLETED','ARCHIVED') THEN 0 ELSE 1 END, created_at DESC LIMIT 1",
   });
   if (tRes.rows.length === 0) {
     const quiz_leaderboard = effectiveIntent === 'CHIT_CHAT' || effectiveIntent === 'GAME' ? [] : await fetchQuizLeaderboard(db);
@@ -903,6 +906,39 @@ export async function buildOmakPeakContext(
     top_defenders = [];
   }
 
+  // Top Goalkeepers across tournament (when manual saves / SS stats recorded)
+  let top_goalkeepers: OmakPeakContext['top_goalkeepers'] = [];
+  try {
+    const gkRes = await db.execute({
+      sql: `SELECT p.nickname_raw, t.team_name,
+                   SUM(CASE WHEN pgs.is_award_eligible = 1 THEN COALESCE(pgs.goalkeeper_saves, 0) ELSE 0 END) AS total_saves,
+                   COUNT(pgs.id) AS matches
+            FROM player_game_stats pgs
+            JOIN games g ON g.id = pgs.game_id
+            JOIN players p ON pgs.player_id = p.id
+            JOIN teams t ON pgs.team_id = t.id
+            WHERE p.tournament_id = ? AND g.status = 'COMPLETED' AND g.is_walkover = 0
+              AND pgs.is_award_eligible = 1 AND pgs.goalkeeper_saves IS NOT NULL
+            GROUP BY p.id
+            HAVING total_saves > 0
+            ORDER BY total_saves DESC
+            LIMIT 10`,
+      args: [tournamentId],
+    });
+    top_goalkeepers = gkRes.rows.map((r, i) => {
+      const row = r as unknown as Record<string, unknown>;
+      return {
+        rank: i + 1,
+        nickname: String(row.nickname_raw),
+        team_name: String(row.team_name),
+        saves: Number(row.total_saves),
+        matches: Number(row.matches),
+      };
+    });
+  } catch {
+    top_goalkeepers = [];
+  }
+
   // Standings per group (bounded rows per group).
   const stRes = await db.execute({
     sql: `SELECT s.group_id, g.group_code, s.team_id, t.team_name,
@@ -1120,6 +1156,7 @@ export async function buildOmakPeakContext(
     top_scorers,
     top_assists,
     top_defenders,
+    top_goalkeepers,
     awards_status,
     teams_and_delegates: finalDelegates,
     team_rosters: finalRosters,

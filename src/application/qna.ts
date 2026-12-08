@@ -110,7 +110,7 @@ export class QnaService {
         '',
         'Panitia bisa menambahkan dengan *!saveqna* — AI akan mengekstrak pasangan Q&A dari pesan-pesan terakhir grup.',
         '',
-        'Atau tanya langsung ke *!ai* (Omak Peak) kalau mau jawaban cepat.',
+        `Atau tanya langsung ke *!ai* (${(process.env.BOT_PERSONA || '').trim().toLowerCase() === 'min_avo' ? 'Min Avo' : 'Omak Peak'}) kalau mau jawaban cepat.`,
       ].join('\n');
     }
 

@@ -98,6 +98,16 @@ export interface OmakPeakContext {
     matches: number;
   }>;
   /**
+   * Top goalkeepers by saves recorded across completed matches.
+   */
+  top_goalkeepers?: Array<{
+    rank: number;
+    nickname: string;
+    team_name: string;
+    saves: number;
+    matches: number;
+  }>;
+  /**
    * Current status of tournament awards.
    */
   awards_status?: {

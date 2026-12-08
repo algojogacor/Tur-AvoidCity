@@ -289,9 +289,17 @@ export async function transitionTournamentStatus(
       args: [id],
     });
     const verifiedCount = Number(countResult.rows[0]?.[0] ?? (countResult.rows[0] as { cnt?: unknown })?.cnt ?? 0);
-    if (verifiedCount < 8) {
+    let isAvoidCity = false;
+    try {
+      const parsedCfg = JSON.parse(current.config_json) as { format?: string };
+      isAvoidCity = parsedCfg?.format === 'AVOID_CITY';
+    } catch {}
+    const minRequired = isAvoidCity ? 12 : 8;
+    if (verifiedCount < minRequired) {
       throw new Error(
-        `Jumlah tim belum cukup untuk membentuk minimal 2 grup, minimal 8 tim. Tim terverifikasi saat ini: ${verifiedCount}.`
+        isAvoidCity
+          ? `Jumlah tim belum cukup untuk undian Avoid City (minimal ${minRequired} tim terverifikasi). Saat ini: ${verifiedCount}.`
+          : `Jumlah tim belum cukup untuk membentuk minimal 2 grup, minimal 8 tim. Tim terverifikasi saat ini: ${verifiedCount}.`
       );
     }
   }

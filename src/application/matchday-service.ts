@@ -168,26 +168,51 @@ export class MatchdayService {
     // created_at for labels outside the canonical progression (KNOCKOUT_ROUND_n
     // fallbacks), so "next round" after the cutoff always means the round that
     // chronologically follows the current one.
+    const isAvoidCity = (await getTournamentFormat(this.db, tournamentId)) === 'AVOID_CITY';
+
     const roundsRes = await this.db.execute({
       sql: `SELECT DISTINCT round_code, MIN(created_at) AS first_seen
             FROM fixtures
             WHERE tournament_id = ? AND round_code IS NOT NULL
               AND stage IN ('GROUP', 'KNOCKOUT')
             GROUP BY round_code
-            ORDER BY CASE WHEN stage = 'GROUP' THEN 0 ELSE 1 END,
+            ORDER BY ${isAvoidCity ? 'first_seen ASC' : `CASE WHEN stage = 'GROUP' THEN 0 ELSE 1 END,
               CASE round_code
-                WHEN 'ROUND_OF_32' THEN 0
-                WHEN 'ROUND_OF_16' THEN 1
-                WHEN 'QUARTER_FINAL' THEN 2
-                WHEN 'SEMI_FINAL' THEN 3
-                WHEN 'FINAL' THEN 4
-                ELSE 5
+                WHEN 'ROUND_OF_24' THEN 0
+                WHEN 'ROUND_OF_12' THEN 1
+                WHEN 'ROUND_OF_32' THEN 2
+                WHEN 'ROUND_OF_16' THEN 3
+                WHEN 'QUARTER_FINAL' THEN 4
+                WHEN 'SEMI_FINAL' THEN 5
+                WHEN 'THIRD_PLACE' THEN 6
+                WHEN 'FINAL' THEN 7
+                ELSE 8
               END ASC,
-              first_seen ASC`,
+              first_seen ASC`}`,
       args: [tournamentId],
     });
 
     const allRounds = roundsRes.rows.map((r) => String((r as any).round_code ?? r[0]));
+
+    // Avoid City advances phases explicitly via !startknockout without 19:59 cutoffs,
+    // so active round is simply the earliest round with unfinished fixtures.
+    if (isAvoidCity) {
+      const unfinRes = await this.db.execute({
+        sql: `SELECT round_code, MIN(created_at) AS first_seen
+              FROM fixtures
+              WHERE tournament_id = ? AND round_code IS NOT NULL
+                AND stage IN ('GROUP', 'KNOCKOUT')
+                AND status NOT IN ('COMPLETED', 'WALKOVER', 'CANCELLED')
+              GROUP BY round_code
+              ORDER BY first_seen ASC
+              LIMIT 1`,
+        args: [tournamentId],
+      });
+      const currentRoundCode = unfinRes.rows.length > 0
+        ? String((unfinRes.rows[0] as any).round_code ?? unfinRes.rows[0][0])
+        : null;
+      return { tournamentId, tournamentName, currentRoundCode, allRounds };
+    }
 
     // Active matchday round:
     // A round's matchday runs from the moment it is initiated (or previous cutoff at 19:59 WIB)

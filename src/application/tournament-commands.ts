@@ -462,12 +462,22 @@ export function registerTournamentCommands(
           groupArg = ctx.args[1]?.toUpperCase().trim() || '';
         }
       }
-      // FIX-STANDINGS-ALL (21 Nov 2026): tanpa argumen → tampilkan semua grup.
+      // FIX-STANDINGS-ALL (21 Nov 2026): tanpa argumen → tampilkan semua grup
+      // pada turnamen aktif saat ini saja (cegah kebocoran grup turnamen lama).
+      const activeTourneyRow = await db.execute({
+        sql: `SELECT id, name FROM tournaments ORDER BY CASE WHEN status NOT IN ('COMPLETED','ARCHIVED') THEN 0 ELSE 1 END, created_at DESC LIMIT 1`,
+      });
+      if (activeTourneyRow.rows.length === 0) {
+        return { success: false, responseText: '⚠️ Belum ada turnamen yang terdaftar.' };
+      }
+      const activeTourneyId = String(activeTourneyRow.rows[0]!.id ?? activeTourneyRow.rows[0]![0]);
       const allGroupsRes = await db.execute({
         sql: `SELECT g.id, g.group_code, gd.tournament_id
               FROM groups g
               JOIN group_draws gd ON g.draw_id = gd.id
+              WHERE gd.tournament_id = ?
               ORDER BY g.group_code ASC`,
+        args: [activeTourneyId],
       });
 
       if (allGroupsRes.rows.length === 0) {
@@ -578,8 +588,12 @@ export function registerTournamentCommands(
       const tournamentId = String(res.rows[0][0]);
       const tournamentName = String(res.rows[0][1]);
       const awards = await calculateTournamentAwards(db, tournamentId);
-      const manualGoalkeeper = (await checkAvoidCityMode()) || process.env.MANUAL_GOALKEEPER === 'true';
-      const text = formatAwardsAnnouncement(tournamentName, awards, { manualGoalkeeper });
+      const isAvoidCityAwards = await checkAvoidCityMode();
+      const manualGoalkeeper = isAvoidCityAwards || process.env.MANUAL_GOALKEEPER === 'true';
+      const text = formatAwardsAnnouncement(tournamentName, awards, {
+        manualGoalkeeper,
+        suspendGoalkeeper: isAvoidCityAwards ? false : undefined,
+      });
       return { success: true, responseText: text };
     },
   });
@@ -687,12 +701,12 @@ export function registerTournamentCommands(
     const teamName = String(chosenPlayer.team_name);
 
     const gameSql = explicitMatchId
-      ? `SELECT g.id AS game_id, g.fixture_id, g.game_number, g.team_a_score, g.team_b_score
+      ? `SELECT g.id AS game_id, g.fixture_id, g.game_number, g.team_a_score, g.team_b_score, g.winner_team_id
          FROM games g JOIN fixtures f ON f.id = g.fixture_id
          WHERE f.tournament_id = ? AND (f.team_a_id = ? OR f.team_b_id = ?)
            AND (f.id = ? OR g.id = ?) AND g.status = 'COMPLETED' AND g.is_walkover = 0
          ORDER BY g.game_number DESC LIMIT 1`
-      : `SELECT g.id AS game_id, g.fixture_id, g.game_number, g.team_a_score, g.team_b_score
+      : `SELECT g.id AS game_id, g.fixture_id, g.game_number, g.team_a_score, g.team_b_score, g.winner_team_id
          FROM games g JOIN fixtures f ON f.id = g.fixture_id
          WHERE f.tournament_id = ? AND (f.team_a_id = ? OR f.team_b_id = ?)
            AND g.status = 'COMPLETED' AND g.is_walkover = 0
@@ -710,6 +724,13 @@ export function registerTournamentCommands(
     }
 
     const gRow = gameRes.rows[0] as unknown as Record<string, unknown>;
+    const isAvoidCityGk = await checkAvoidCityMode();
+    if (isAvoidCityGk && String(gRow.winner_team_id ?? '') !== teamId) {
+      return {
+        success: false,
+        responseText: `⚠️ Sesuai aturan Avoid City, hanya kiper dari *tim yang menang* pada laga tersebut yang dicatat statistik saves-nya (*${teamName}* tidak menang pada Game #${Number(gRow.game_number ?? 1)}).`,
+      };
+    }
     const gameId = String(gRow.game_id);
     const fixtureId = String(gRow.fixture_id);
     const now = new Date().toISOString();
@@ -786,6 +807,205 @@ export function registerTournamentCommands(
     allowedInGroup: true,
     description: 'Alias untuk !setgk',
     handler: setGkHandler,
+  });
+
+  // =========================================================================
+  // !setstat / !setstats — Manual Outfield player stats entry for !awards
+  // Used on Live Stream matches (Semifinal, 3rd Place, Grand Final) or when
+  // participants do not submit individual screenshots.
+  // Preserves existing goalkeeper_saves if the same player already has them.
+  // =========================================================================
+  const setStatHandler = async (ctx: CommandContext) => {
+    const parts = ctx.args;
+    if (parts.length < 4) {
+      return {
+        success: false,
+        responseText:
+          `⚠️ *Format !setstat:*\n` +
+          `• \`!setstat <nickname_pemain> <gol> <assist> <defense>\` _(update laga selesai terakhir timnya)_\n` +
+          `• \`!setstat <fixture_id> <nickname_pemain> <gol> <assist> <defense>\` _(target laga spesifik)_`,
+      };
+    }
+
+    const defToken = parts[parts.length - 1]!;
+    const astToken = parts[parts.length - 2]!;
+    const golToken = parts[parts.length - 3]!;
+    if (!/^\d+$/.test(golToken) || !/^\d+$/.test(astToken) || !/^\d+$/.test(defToken)) {
+      return {
+        success: false,
+        responseText:
+          '⚠️ Gol, assist, dan defense harus berupa angka bulat >= 0 (contoh: `!setstat Biapis 3 1 5`).',
+      };
+    }
+    const goals = Number(golToken);
+    const assists = Number(astToken);
+    const defenseRaw = Number(defToken);
+
+    const tRes = await db.execute(
+      "SELECT id, name FROM tournaments ORDER BY CASE WHEN status NOT IN ('COMPLETED', 'ARCHIVED') THEN 0 ELSE 1 END, created_at DESC LIMIT 1"
+    );
+    const activeTourney = tRes.rows[0];
+    if (!activeTourney) {
+      return { success: false, responseText: '⚠️ Belum ada turnamen yang terdaftar di sistem.' };
+    }
+    const tournamentId = String(activeTourney.id ?? activeTourney[0]);
+
+    let explicitMatchId: string | null = null;
+    let targetTokens = parts.slice(0, -3);
+    if (targetTokens.length >= 2) {
+      const candidateId = targetTokens[0]!;
+      const idCheck = await db.execute({
+        sql: `SELECT g.id FROM games g JOIN fixtures f ON f.id = g.fixture_id
+              WHERE f.tournament_id = ? AND (f.id = ? OR g.id = ?) AND g.status = 'COMPLETED' AND g.is_walkover = 0
+              LIMIT 1`,
+        args: [tournamentId, candidateId, candidateId],
+      });
+      if (idCheck.rows.length > 0) {
+        explicitMatchId = candidateId;
+        targetTokens = targetTokens.slice(1);
+      }
+    }
+
+    const targetQuery = targetTokens.join(' ').trim();
+    const normKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const targetKey = normKey(targetQuery);
+
+    const playersRes = await db.execute({
+      sql: `SELECT p.id, p.team_id, p.nickname_raw, p.position, t.team_name, t.team_code
+            FROM players p
+            JOIN teams t ON t.id = p.team_id
+            WHERE p.tournament_id = ? AND p.status IN ('ACTIVE', 'REPLACED')`,
+      args: [tournamentId],
+    });
+    const rows = playersRes.rows as unknown as Array<Record<string, unknown>>;
+    const exactPlayer = rows.find(
+      (r) =>
+        String(r.nickname_raw).toLowerCase() === targetQuery.toLowerCase() ||
+        (targetKey && normKey(String(r.nickname_raw)) === targetKey)
+    );
+    const partialPlayers = exactPlayer
+      ? [exactPlayer]
+      : rows.filter((r) => targetKey.length >= 3 && normKey(String(r.nickname_raw)).includes(targetKey));
+
+    if (partialPlayers.length > 1) {
+      return {
+        success: false,
+        responseText: `⚠️ Nama "${targetQuery}" cocok ke beberapa pemain (${partialPlayers.map((p) => String(p.nickname_raw)).join(', ')}). Gunakan nickname yang lebih spesifik.`,
+      };
+    }
+
+    const chosenPlayer = exactPlayer ?? partialPlayers[0];
+    if (!chosenPlayer) {
+      return { success: false, responseText: `⚠️ Pemain "${targetQuery}" tidak ditemukan di roster aktif.` };
+    }
+
+    const playerId = String(chosenPlayer.id);
+    const teamId = String(chosenPlayer.team_id);
+    const nicknameRaw = String(chosenPlayer.nickname_raw);
+    const teamName = String(chosenPlayer.team_name);
+
+    const gameSql = explicitMatchId
+      ? `SELECT g.id AS game_id, g.fixture_id, g.game_number, g.team_a_score, g.team_b_score
+         FROM games g JOIN fixtures f ON f.id = g.fixture_id
+         WHERE f.tournament_id = ? AND (f.team_a_id = ? OR f.team_b_id = ?)
+           AND (f.id = ? OR g.id = ?) AND g.status = 'COMPLETED' AND g.is_walkover = 0
+         ORDER BY g.game_number DESC LIMIT 1`
+      : `SELECT g.id AS game_id, g.fixture_id, g.game_number, g.team_a_score, g.team_b_score
+         FROM games g JOIN fixtures f ON f.id = g.fixture_id
+         WHERE f.tournament_id = ? AND (f.team_a_id = ? OR f.team_b_id = ?)
+           AND g.status = 'COMPLETED' AND g.is_walkover = 0
+         ORDER BY g.updated_at DESC, g.created_at DESC LIMIT 1`;
+
+    const gameRes = await db.execute({
+      sql: gameSql,
+      args: explicitMatchId ? [tournamentId, teamId, teamId, explicitMatchId, explicitMatchId] : [tournamentId, teamId, teamId],
+    });
+    if (gameRes.rows.length === 0) {
+      return {
+        success: false,
+        responseText: `⚠️ Tim *${teamName}* belum memiliki pertandingan selesai (non-WO) di database untuk dicatat statistik pemainnya.`,
+      };
+    }
+
+    const gRow = gameRes.rows[0] as unknown as Record<string, unknown>;
+    const gameId = String(gRow.game_id);
+    const fixtureId = String(gRow.fixture_id);
+    const now = new Date().toISOString();
+
+    let reportVersionId = '';
+    const rvRes = await db.execute({
+      sql: 'SELECT id FROM report_versions WHERE fixture_id = ? ORDER BY version_number DESC LIMIT 1',
+      args: [fixtureId],
+    });
+    if (rvRes.rows.length > 0) {
+      reportVersionId = String(rvRes.rows[0]!.id ?? rvRes.rows[0]![0]);
+    } else {
+      const sessionId = randomUUID();
+      reportVersionId = randomUUID();
+      await db.execute({
+        sql: `INSERT INTO report_sessions (id, fixture_id, game_id, submitting_team_id, status, last_message_at, debounce_due_at, session_expires_at, created_at, updated_at)
+              VALUES (?, ?, ?, ?, 'DRAFT_READY', ?, ?, ?, ?, ?)`,
+        args: [sessionId, fixtureId, gameId, teamId, now, now, now, now, now],
+      });
+      await db.execute({
+        sql: `INSERT INTO report_versions (id, report_session_id, fixture_id, version_number, status, extraction_json, validated_data_json, provenance, created_by, created_at)
+              VALUES (?, ?, ?, 1, 'LOCKED', '{}', '{}', 'MANUAL_ENTRY', 'organizer_setstat', ?)`,
+        args: [reportVersionId, sessionId, fixtureId, now],
+      });
+    }
+
+    await db.execute({
+      sql: `INSERT INTO player_game_stats (
+              id, game_id, player_id, team_id, rating, goals, assists, passes, defense_raw,
+              goalkeeper_saves, source_report_version_id, is_award_eligible, created_at
+            ) VALUES (?, ?, ?, ?, NULL, ?, ?, 0, ?, NULL, ?, 1, ?)
+            ON CONFLICT(game_id, player_id) DO UPDATE SET
+              goals = excluded.goals,
+              assists = excluded.assists,
+              defense_raw = excluded.defense_raw,
+              is_award_eligible = 1`,
+      args: [randomUUID(), gameId, playerId, teamId, goals, assists, defenseRaw, reportVersionId, now],
+    });
+
+    const totalRes = await db.execute({
+      sql: `SELECT SUM(pgs.goals) AS total_goals,
+                   SUM(pgs.assists) AS total_assists,
+                   SUM(pgs.defense_raw) AS total_def,
+                   COUNT(pgs.id) AS games_count
+            FROM player_game_stats pgs
+            JOIN games g ON g.id = pgs.game_id
+            WHERE pgs.player_id = ? AND g.status = 'COMPLETED' AND g.is_walkover = 0 AND pgs.is_award_eligible = 1`,
+      args: [playerId],
+    });
+    const tot = (totalRes.rows[0] ?? {}) as unknown as Record<string, unknown>;
+
+    return {
+      success: true,
+      responseText:
+        `📊 *Statistik Pemain Dicatat Manual*\n` +
+        `• Pemain: *${nicknameRaw}* (*${teamName}*)\n` +
+        `• Game #${Number(gRow.game_number ?? 1)} (${Number(gRow.team_a_score ?? 0)}–${Number(gRow.team_b_score ?? 0)}): *${goals}G / ${assists}A / ${defenseRaw}Def*\n` +
+        `• Akumulasi Turnamen (${Number(tot.games_count ?? 1)} laga): *${Number(tot.total_goals ?? goals)}G / ${Number(tot.total_assists ?? assists)}A / ${Number(tot.total_def ?? defenseRaw)}Def*\n` +
+        `💡 _Ketik *!awards* untuk melihat klasemen penghargaan terbaru._`,
+    };
+  };
+
+  router.registerCommand({
+    command: 'setstat',
+    requiredRole: 'ORGANIZER',
+    allowedInDm: true,
+    allowedInGroup: true,
+    description: 'Mencatat/memperbarui statistik outfield (gol/assist/defense) secara manual untuk Live Stream',
+    handler: setStatHandler,
+  });
+
+  router.registerCommand({
+    command: 'setstats',
+    requiredRole: 'ORGANIZER',
+    allowedInDm: true,
+    allowedInGroup: true,
+    description: 'Alias untuk !setstat',
+    handler: setStatHandler,
   });
 
   // =========================================================================
@@ -927,22 +1147,28 @@ export function registerTournamentCommands(
       });
       if (sfRows.rows.length === 2) {
         const thirdRes = await db.execute({
-          sql: `SELECT ta.team_name AS team_a_name, tb.team_name AS team_b_name
+          sql: `SELECT ta.team_name AS team_a_name, tb.team_name AS team_b_name,
+                       f.status, COALESCE(s.team_a_game_wins, 0) AS team_a_game_wins, COALESCE(s.team_b_game_wins, 0) AS team_b_game_wins
                 FROM fixtures f
+                LEFT JOIN series s ON s.fixture_id = f.id
                 JOIN teams ta ON f.team_a_id = ta.id
                 JOIN teams tb ON f.team_b_id = tb.id
                 WHERE f.tournament_id = ? AND f.round_code = 'THIRD_PLACE'`,
           args: [tournamentId],
         });
         const finalRes = await db.execute({
-          sql: `SELECT ta.team_name AS team_a_name, tb.team_name AS team_b_name
+          sql: `SELECT ta.team_name AS team_a_name, tb.team_name AS team_b_name,
+                       f.status, COALESCE(s.team_a_game_wins, 0) AS team_a_game_wins, COALESCE(s.team_b_game_wins, 0) AS team_b_game_wins
                 FROM fixtures f
+                LEFT JOIN series s ON s.fixture_id = f.id
                 JOIN teams ta ON f.team_a_id = ta.id
                 JOIN teams tb ON f.team_b_id = tb.id
                 WHERE f.tournament_id = ? AND f.round_code = 'FINAL'`,
           args: [tournamentId],
         });
         const sfRowOf = (i: number) => sfRows.rows[i] as Record<string, unknown>;
+        const thirdRow = thirdRes.rows[0] as Record<string, unknown> | undefined;
+        const finalRow = finalRes.rows[0] as Record<string, unknown> | undefined;
         blocks.push(
           formatSemifinalBracketTree({
             tournamentName,
@@ -961,12 +1187,18 @@ export function registerTournamentCommands(
               isDone: String(sfRowOf(1).status) === 'COMPLETED' || String(sfRowOf(1).status) === 'WALKOVER',
             },
             thirdPlace: {
-              teamAName: thirdRes.rows.length > 0 ? String((thirdRes.rows[0] as Record<string, unknown>).team_a_name) : 'Kalah SF1',
-              teamBName: thirdRes.rows.length > 0 ? String((thirdRes.rows[0] as Record<string, unknown>).team_b_name) : 'Kalah SF2',
+              teamAName: thirdRow ? String(thirdRow.team_a_name) : 'Kalah SF1',
+              teamBName: thirdRow ? String(thirdRow.team_b_name) : 'Kalah SF2',
+              teamAScore: thirdRow ? Number(thirdRow.team_a_game_wins ?? 0) : undefined,
+              teamBScore: thirdRow ? Number(thirdRow.team_b_game_wins ?? 0) : undefined,
+              isDone: Boolean(thirdRow && (String(thirdRow.status) === 'COMPLETED' || String(thirdRow.status) === 'WALKOVER')),
             },
             grandFinal: {
-              teamAName: finalRes.rows.length > 0 ? String((finalRes.rows[0] as Record<string, unknown>).team_a_name) : 'Pemenang SF1',
-              teamBName: finalRes.rows.length > 0 ? String((finalRes.rows[0] as Record<string, unknown>).team_b_name) : 'Pemenang SF2',
+              teamAName: finalRow ? String(finalRow.team_a_name) : 'Pemenang SF1',
+              teamBName: finalRow ? String(finalRow.team_b_name) : 'Pemenang SF2',
+              teamAScore: finalRow ? Number(finalRow.team_a_game_wins ?? 0) : undefined,
+              teamBScore: finalRow ? Number(finalRow.team_b_game_wins ?? 0) : undefined,
+              isDone: Boolean(finalRow && (String(finalRow.status) === 'COMPLETED' || String(finalRow.status) === 'WALKOVER')),
             },
           })
         );
@@ -1075,39 +1307,63 @@ export function registerTournamentCommands(
     const tournamentName = String(tRes.rows[0].name ?? tRes.rows[0][1]);
 
     const wantsSpecificGroup = /\b(?:grup|group)\s*[a-z0-9]+\b/i.test(rawFilter);
+    const isAvoidCitySchedule = await checkAvoidCityMode();
     let stageFilterSql = '';
     let orderBySql = 'ORDER BY g.group_code ASC, f.round_code ASC';
     if (!wantsSpecificGroup) {
-      const koExistsRes = await db.execute({
-        sql: `SELECT EXISTS(SELECT 1 FROM fixtures WHERE tournament_id = ? AND stage = 'KNOCKOUT') AS has_ko`,
-        args: [tournamentId],
-      });
-      if (Number((koExistsRes.rows[0] as any)?.has_ko ?? 0) > 0) {
-        stageFilterSql = `AND f.stage = 'KNOCKOUT'`;
-        orderBySql = 'ORDER BY f.created_at ASC';
+      if (isAvoidCitySchedule) {
+        // Avoid City progresses 24/12 Besar (KNOCKOUT) -> 6 Besar (GROUP) -> SF/3rd/Final (KNOCKOUT).
+        // Show whichever stage currently has unfinished fixtures (never hide 6 Besar behind finished 24/12 Besar).
+        const phaseCheck = await db.execute({
+          sql: `SELECT
+                  EXISTS(SELECT 1 FROM fixtures WHERE tournament_id = ? AND stage = 'GROUP' AND status NOT IN ('COMPLETED', 'WALKOVER', 'CANCELLED')) AS has_open_group,
+                  EXISTS(SELECT 1 FROM fixtures WHERE tournament_id = ? AND stage = 'KNOCKOUT' AND status NOT IN ('COMPLETED', 'WALKOVER', 'CANCELLED')) AS has_open_ko`,
+          args: [tournamentId, tournamentId],
+        });
+        const hasOpenGroup = Number((phaseCheck.rows[0] as any)?.has_open_group ?? 0) > 0;
+        const hasOpenKo = Number((phaseCheck.rows[0] as any)?.has_open_ko ?? 0) > 0;
+        if (hasOpenGroup && !hasOpenKo) {
+          stageFilterSql = `AND f.stage = 'GROUP'`;
+          orderBySql = 'ORDER BY g.group_code ASC, f.created_at ASC';
+        } else if (hasOpenKo && !hasOpenGroup) {
+          stageFilterSql = `AND f.stage = 'KNOCKOUT'`;
+          orderBySql = 'ORDER BY f.created_at ASC';
+        } else {
+          orderBySql = 'ORDER BY f.created_at ASC, g.group_code ASC';
+        }
+      } else {
+        const koExistsRes = await db.execute({
+          sql: `SELECT EXISTS(SELECT 1 FROM fixtures WHERE tournament_id = ? AND stage = 'KNOCKOUT') AS has_ko`,
+          args: [tournamentId],
+        });
+        if (Number((koExistsRes.rows[0] as any)?.has_ko ?? 0) > 0) {
+          stageFilterSql = `AND f.stage = 'KNOCKOUT'`;
+          orderBySql = 'ORDER BY f.created_at ASC';
+        }
       }
     }
 
     const fixturesRes = await db.execute({
       sql: `
         SELECT 
+          f.id,
           f.round_code, 
           f.status as fixture_status,
           g.group_code, 
           ta.team_name as team_a_name, 
           tb.team_name as team_b_name, 
           tl.team_name as host_name,
-          gm.team_a_score,
-          gm.team_b_score,
-          gm.is_walkover,
+          COALESCE(s.team_a_game_wins, (SELECT gm.team_a_score FROM games gm WHERE gm.fixture_id = f.id ORDER BY gm.game_number DESC LIMIT 1)) as team_a_score,
+          COALESCE(s.team_b_game_wins, (SELECT gm.team_b_score FROM games gm WHERE gm.fixture_id = f.id ORDER BY gm.game_number DESC LIMIT 1)) as team_b_score,
+          COALESCE((SELECT gm.is_walkover FROM games gm WHERE gm.fixture_id = f.id ORDER BY gm.game_number DESC LIMIT 1), 0) as is_walkover,
           (SELECT raw_address FROM whatsapp_identities WHERE delegate_id = ta.delegate_id ORDER BY is_primary DESC, created_at ASC LIMIT 1) as delegate_a_address,
           (SELECT raw_address FROM whatsapp_identities WHERE delegate_id = tb.delegate_id ORDER BY is_primary DESC, created_at ASC LIMIT 1) as delegate_b_address
         FROM fixtures f
         LEFT JOIN groups g ON f.group_id = g.id
+        LEFT JOIN series s ON s.fixture_id = f.id
         JOIN teams ta ON f.team_a_id = ta.id
         JOIN teams tb ON f.team_b_id = tb.id
         LEFT JOIN teams tl ON f.left_side_team_id = tl.id
-        LEFT JOIN games gm ON gm.fixture_id = f.id
         WHERE f.tournament_id = ? ${stageFilterSql}
         ${orderBySql}
       `,
@@ -1485,13 +1741,21 @@ export function registerTournamentCommands(
             teamBName: slot.team_b?.team_name ?? null,
             advancingTeamName: slot.advancing_team?.team_name ?? null,
           });
-          const bracketTree = formatAvoidCityBracketTree({
+          const bracketTreeBase = formatAvoidCityBracketTree({
             tournamentName,
             roundTitle: 'BABAK 24 BESAR (BO1 — 7 MENIT)',
             systemLabel: 'BO1 7 menit',
             leftBracket: drawResult.left_bracket.map(slotToItem),
             rightBracket: drawResult.right_bracket.map(slotToItem),
           });
+          const under24Notice = drawResult.total_teams < 24
+            ? [
+                '',
+                `💰 *Penyesuaian Prizepool (< 24 Tim):* Total *${drawResult.total_teams} tim* (${24 - drawResult.total_teams} slot kosong × Rp 12.000 = -Rp ${((24 - drawResult.total_teams) * 12_000).toLocaleString('id-ID')}) ➔ Total hadiah menjadi *Rp ${(300_000 - (24 - drawResult.total_teams) * 12_000).toLocaleString('id-ID')}*.`,
+                `ℹ️ _Karena peserta di bawah 24 tim, penyesuaian format & rule resmi diumumkan panitia._`,
+              ].join('\n')
+            : '';
+          const bracketTree = `${bracketTreeBase}${under24Notice}`;
 
           if (deps.sender) {
             await deps.sender.sendText(ctx.message.chat_id, bracketTree);
@@ -1747,6 +2011,10 @@ export function registerTournamentCommands(
     allowedInGroup: true,
     description: 'Mendaftarkan tim baru ke turnamen (Admin only)',
     handler: async (ctx: CommandContext) => {
+      if (await checkAvoidCityMode()) {
+        return { success: false, responseText: avoidCityBlockMessage('addteam') };
+      }
+
       const teamName = ctx.rawArgs.trim();
       if (!teamName) {
         return {
@@ -2523,7 +2791,7 @@ export function registerTournamentCommands(
     requiredRole: 'ANY',
     allowedInDm: true,
     allowedInGroup: true,
-    description: 'Melihat status ronde, batas waktu 19:59 WIB, dan sisa pertandingan',
+    description: 'Melihat status ronde aktif, window tanding, dan sisa pertandingan',
     handler: async (ctx: CommandContext) => {
       if (!deps.matchdayService) {
         return { success: false, responseText: '⚠️ Layanan matchday belum diaktifkan.' };
@@ -2557,7 +2825,7 @@ export function registerTournamentCommands(
     requiredRole: 'ANY',
     allowedInDm: true,
     allowedInGroup: true,
-    description: 'Melihat status ronde, batas waktu 19:59 WIB, dan sisa pertandingan',
+    description: 'Melihat status ronde aktif, window tanding, dan sisa pertandingan',
     handler: async (_ctx: CommandContext) => {
       if (!deps.matchdayService) {
         return { success: false, responseText: '⚠️ Layanan matchday belum diaktifkan.' };
@@ -2772,7 +3040,10 @@ export function registerTournamentCommands(
       subList: string[];
     };
 
-    if (deps.rosterExtractor) {
+    if (isAvoidCityRoster) {
+      // AVOID_CITY: !roster <team> is strictly read-only — use deterministic parser to distinguish lookup vs registration without calling LLM.
+      parsed = parseRosterInput(raw);
+    } else if (deps.rosterExtractor) {
       try {
         const aiExtracted = await deps.rosterExtractor.extract(raw);
         if (aiExtracted.gk_name || (aiExtracted.starter_list && aiExtracted.starter_list.length > 0)) {
@@ -3630,10 +3901,10 @@ export function registerTournamentCommands(
           `\`!claimwo <fixture_id> <nama_tim_yang_forfeit> [alasan]\``,
           ``,
           `Contoh:`,
-          `\`!claimwo 1 Garuda FC Tidak hadir 10 menit setelah kick-off\``,
+          `\`!claimwo 1 Garuda FC Tidak hadir 5 menit setelah pemanggilan\``,
           `\`!claimwo 2 Elang FC Menolak bertindak sebagai host room\``,
           ``,
-          `💡 _Tim yang disebutkan adalah tim yang kalah WO. Lawannya otomatis menang 3–0 (3 poin)._`,
+          `💡 _Tim yang disebutkan adalah tim yang kalah WO. Lawannya otomatis menang 3–0._`,
         ].join('\n'),
       };
     }
@@ -3788,6 +4059,7 @@ export function registerTournamentCommands(
       await recalculateAndPersistGroupStandings(db, tournamentId, String(fixture.group_id));
     }
 
+    const isGroupWo = Boolean(fixture.group_id);
     const announcement = [
       `❌ *KEPUTUSAN KLAIM WALKOVER (WO)*`,
       `──────────────────────────────`,
@@ -3796,10 +4068,12 @@ export function registerTournamentCommands(
       ``,
       `⚠️ *Tim Forfeit / Kalah WO:* ${losingTeamName}`,
       `🎉 *Pemenang WO:* *${winningTeamName}*`,
-      `📊 *Skor Resmi:* ${outcome.score.team_a_score}–${outcome.score.team_b_score} (*3 Poin* untuk ${winningTeamName})`,
+      `📊 *Skor Resmi:* ${outcome.score.team_a_score}–${outcome.score.team_b_score}${isGroupWo ? ` (*3 Poin* untuk ${winningTeamName})` : ''}`,
       `📝 *Alasan:* ${reason}`,
       `──────────────────────────────`,
-      `📌 *Klasemen grup telah diperbarui secara otomatis.*`,
+      isGroupWo
+        ? `📌 *Klasemen grup telah diperbarui secara otomatis.*`
+        : `📌 *Status pertandingan knockout telah diperbarui menjadi selesai (WO).*`,
     ].join('\n');
 
     return {
@@ -4429,10 +4703,25 @@ export function registerTournamentCommands(
     handler: startKnockoutHandler,
   });
 
+  router.registerCommand({
+    command: 'advance',
+    requiredRole: 'ORGANIZER',
+    allowedInDm: true,
+    allowedInGroup: true,
+    description: 'Alias dari !startknockout — memajukan turnamen ke fase berikutnya (Admin only)',
+    handler: startKnockoutHandler,
+  });
+
   // ============================================================================
   // !drawknockout / !kodraw / !drawko — Seeded Knockout Draw with Live Progressive Reveal
   // ============================================================================
   const drawKnockoutHandler = async (ctx: CommandContext) => {
+    if (await checkAvoidCityMode()) {
+      return {
+        success: false,
+        responseText: 'ℹ️ Pada turnamen Avoid City, pengundian awal menggunakan *!draw* dan transisi fase berikutnya menggunakan *!startknockout* / *!advance*.',
+      };
+    }
     let tournamentId = ctx.args[0]?.trim();
     let tournamentName = '';
 
@@ -4695,7 +4984,7 @@ export function registerTournamentCommands(
         '3️⃣ Membalas skor series terkini',
         '4️⃣ Meminta foto game berikutnya — atau mengumumkan pemenang jika series sudah selesai',
         '',
-        '💡 _Format best-of-N (BO3 first to 2 / BO5 first to 3) otomatis; game seri wajib replay pada slot yang sama._',
+        '💡 _Format series (BO1 / BO3) mengikuti fase; game seri wajib replay pada slot yang sama._',
         '_Foto boleh dikirim tidak berurutan/sekaligus — sistem selalu mengisi slot game yang benar._',
         '_Cek status series: `!kogame <fixture_id>`_',
       ].join('\n'),
@@ -4833,16 +5122,23 @@ export function registerTournamentCommands(
         nextGameNumber: outcome.next_game_number,
       });
 
-      // Grand Final won -> tournament completed
+      // Grand Final won -> mark tournament COMPLETED only when no unfinished THIRD_PLACE remains.
       if (
         outcome.is_series_complete &&
         String(fixture.round_code) === 'FINAL' &&
         outcome.winner_team_id
       ) {
-        await db.execute({
-          sql: `UPDATE tournaments SET status = 'COMPLETED', updated_at = ? WHERE id = ?`,
-          args: [new Date().toISOString(), String(fixture.tournament_id)],
+        const pendingThirdRes = await db.execute({
+          sql: `SELECT COUNT(*) AS cnt FROM fixtures WHERE tournament_id = ? AND round_code = 'THIRD_PLACE' AND status NOT IN ('COMPLETED', 'WALKOVER', 'CANCELLED')`,
+          args: [String(fixture.tournament_id)],
         });
+        const hasPendingThird = Number((pendingThirdRes.rows[0] as Record<string, unknown> | undefined)?.cnt ?? 0) > 0;
+        if (!hasPendingThird) {
+          await db.execute({
+            sql: `UPDATE tournaments SET status = 'COMPLETED', updated_at = ? WHERE id = ?`,
+            args: [new Date().toISOString(), String(fixture.tournament_id)],
+          });
+        }
 
         const championMsg = formatKnockoutNextRoundMessage({
           tournamentName,
@@ -4860,9 +5156,31 @@ export function registerTournamentCommands(
         return {
           success: true,
           responseText: deps.sender
-            ? `✅ Hasil game dicatat & turnamen selesai — Juara: *${winnerName}*!`
+            ? `✅ Hasil game dicatat${hasPendingThird ? ' (Menunggu Bronze Match selesai untuk penutupan turnamen)' : ' & turnamen selesai'} — Juara: *${winnerName}*!`
             : `${messageText}\n\n${championMsg}`,
         };
+      }
+
+      if (
+        outcome.is_series_complete &&
+        String(fixture.round_code) === 'THIRD_PLACE' &&
+        outcome.winner_team_id
+      ) {
+        const finalDoneRes = await db.execute({
+          sql: `SELECT COUNT(*) AS cnt FROM fixtures WHERE tournament_id = ? AND round_code = 'FINAL' AND status IN ('COMPLETED', 'WALKOVER')`,
+          args: [String(fixture.tournament_id)],
+        });
+        const isFinalDone = Number((finalDoneRes.rows[0] as Record<string, unknown> | undefined)?.cnt ?? 0) > 0;
+        if (isFinalDone) {
+          await db.execute({
+            sql: `UPDATE tournaments SET status = 'COMPLETED', updated_at = ? WHERE id = ?`,
+            args: [new Date().toISOString(), String(fixture.tournament_id)],
+          });
+        }
+      }
+
+      if (deps.sender) {
+        await deps.sender.sendText(ctx.message.chat_id, messageText);
       }
 
       return {

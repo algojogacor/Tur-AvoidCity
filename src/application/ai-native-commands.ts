@@ -78,7 +78,7 @@ export function registerAiNativeCommands(
   router.registerCommand({
     command: 'ai',
     requiredRole: 'ANY',
-    description: 'Tanya asisten AI turnamen apa aja — Min Avo (Avoid City) / Omak Peak (Gojiha). Read-only.',
+    description: 'Tanya asisten AI turnamen tentang jadwal, bagan, klasemen, aturan, atau Flash Peak (Read-only).',
     allowedInDm: true,
     allowedInGroup: true,
     handler: async (ctx: CommandContext) => {

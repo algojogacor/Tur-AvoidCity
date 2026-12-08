@@ -113,7 +113,6 @@ export async function processClaimedBatch(
       };
     }
 
-    const isGkSuspended = process.env.SUSPEND_GOALKEEPER === 'true';
     const seriesRes = await db.execute({
       sql: `SELECT s.format, s.target_wins, f.stage, t.config_json
             FROM fixtures f
@@ -125,6 +124,7 @@ export async function processClaimedBatch(
     const seriesRow = seriesRes.rows.length > 0 ? seriesRes.rows[0] : null;
     const tourneyCfg = seriesRow?.config_json ? String(seriesRow.config_json) : '';
     const isAvoidCity = tourneyCfg.includes('"format":"AVOID_CITY"') || tourneyCfg.includes('"format": "AVOID_CITY"');
+    const isGkSuspended = !isAvoidCity && process.env.SUSPEND_GOALKEEPER === 'true';
     const isManualGk = !isGkSuspended && (process.env.MANUAL_GOALKEEPER === 'true' || isAvoidCity);
 
     let mainMatchBase64: string | null = null;

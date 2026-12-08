@@ -63,6 +63,10 @@ export interface ChampionFacts {
 export class EngagementService {
   constructor(private readonly deps: EngagementDeps) {}
 
+  private isMinAvo(): boolean {
+    return (process.env.BOT_PERSONA || '').trim().toLowerCase() === 'min_avo';
+  }
+
   /** !pantun — AI-generated, Flash-Peak/tournament themed. No factual claims. */
   async generatePantun(): Promise<{ success: boolean; text: string }> {
     if (!this.deps.providerRouter) {
@@ -71,16 +75,19 @@ export class EngagementService {
         text: '⚠️ AI provider belum dikonfigurasi — pantun butuh AI.',
       };
     }
+    const minAvo = this.isMinAvo();
+    const tourneyLabel = minAvo ? 'Avoid City Tournament S1 (Flash Peak)' : 'turnamen Gojiha';
+    const personaName = minAvo ? 'Min Avo' : 'Omak Peak';
     try {
       const response = await this.deps.providerRouter.execute({
         task: 'GENERATE_PANTUN',
         system_prompt:
-          'Kamu generator pantun Indonesia 4 baris (ab-ab). Tema: Flash Peak (game 4v4 arcade football), turnamen Gojiha, ' +
+          `Kamu generator pantun Indonesia 4 baris (ab-ab). Tema: Flash Peak (game 4v4 arcade football), ${tourneyLabel}, ` +
           'komunitas game Indonesia. Pantun yang dihasilkan harus asli (bukan template umum), rhyme scheme benar, ' +
           'maksimal 4 baris, bahasa santai. Output HANYA pantunnya (4 baris), tanpa pembukaan/penjelasan.',
         prompt:
-          'Buat satu pantun 4 baris (ab-ab) bertema Flash Peak / turnamen Gojiha. Acak temanya: bisa soal skill karakter, ' +
-          'match 5 menit, no offside, roster, jadwal, semangat tim, atau vibe komunitas. Jangan ulang pantun yang umum.',
+          `Buat satu pantun 4 baris (ab-ab) bertema Flash Peak / ${tourneyLabel}. Acak temanya: bisa soal skill karakter, ` +
+          'match 7 menit, no offside, roster, jadwal, semangat tim, atau vibe komunitas. Jangan ulang pantun yang umum.',
         temperature: 0.9,
         timeout_ms: 15_000,
         correlation_id: `pantun-${randomUUID().slice(0, 8)}`,
@@ -91,7 +98,7 @@ export class EngagementService {
       }
       // Trim to 4 lines max (in case AI adds explanation).
       const lines = text.split('\n').filter((l) => l.trim()).slice(0, 4);
-      return { success: true, text: `🎭 *Pantun Omak Peak:*\n\n${lines.join('\n')}` };
+      return { success: true, text: `🎭 *Pantun ${personaName}:*\n\n${lines.join('\n')}` };
     } catch (err) {
       if (err instanceof AllProvidersFailedError) {
         return { success: false, text: '⚠️ AI provider lagi bermasalah — pantun skip dulu.' };
@@ -108,11 +115,16 @@ export class EngagementService {
   async buildHypeRecap(facts: HypeFacts): Promise<string | null> {
     if (!this.deps.providerRouter) return null;
     const factsJson = JSON.stringify(facts, null, 2);
+    const minAvo = this.isMinAvo();
+    const personaName = minAvo ? 'Min Avo' : 'Omak Peak';
+    const roleDesc = minAvo
+      ? 'Kamu Min Avo — asisten resmi Avoid City Tournament S1 (Flash Peak).'
+      : 'Kamu Omak Peak — asisten turnamen Flash Peak.';
     try {
       const response = await this.deps.providerRouter.execute({
         task: 'FORMAT_HYPE',
         system_prompt:
-          'Kamu Omak Peak — asisten turnamen Flash Peak. Bikin komentar hype SINGKAT (2-4 kalimat) soal ' +
+          `${roleDesc} Bikin komentar hype SINGKAT (2-4 kalimat) soal ` +
           'pertandingan yang baru selesai, bergaya santai dan semangat. ' +
           'ATURAN MUTLAK: HANYA pakai fakta di <facts>. Jangan ngarang event per-menit, narasi temporal di dalam match, ' +
           'atau stat yang tidak ada di facts. Kalau facts minim, bikin komentar umum yang tetap nyambung (margin skor, ' +
@@ -124,7 +136,7 @@ export class EngagementService {
       });
       const text = (response.raw_text || '').trim();
       if (!text) return null;
-      return `🔥 _Omak Peak: ${text}_`;
+      return `🔥 _${personaName}: ${text}_`;
     } catch {
       return null; // non-critical
     }
@@ -136,11 +148,13 @@ export class EngagementService {
   async buildStandingsCommentary(facts: StandingsCommentaryFacts): Promise<string | null> {
     if (!this.deps.providerRouter) return null;
     const factsJson = JSON.stringify(facts, null, 2);
+    const minAvo = this.isMinAvo();
+    const personaName = minAvo ? 'Min Avo' : 'Omak Peak';
     try {
       const response = await this.deps.providerRouter.execute({
         task: 'FORMAT_HYPE',
         system_prompt:
-          'Kamu Omak Peak. Bikin komentar SINGKAT (1-2 kalimat) soal posisi klasemen grup, ' +
+          `Kamu ${personaName}. Bikin komentar SINGKAT (1-2 kalimat) soal posisi klasemen grup, ` +
           'bergaya santai. HANYA pakai fakta di <facts>. Sebut tim yang "lagi panas" (winning streak / puncak klasemen), ' +
           'atau tim yang perlu waspada (posisi bawah / belum menang). Jangan ngarang streak yang tidak ada di facts. ' +
           'Bahasa Indonesia santai, sedikit emoji.',
@@ -151,7 +165,7 @@ export class EngagementService {
       });
       const text = (response.raw_text || '').trim();
       if (!text) return null;
-      return `📊 _Omak Peak: ${text}_`;
+      return `📊 _${personaName}: ${text}_`;
     } catch {
       return null;
     }
@@ -164,11 +178,12 @@ export class EngagementService {
   async buildChampionCelebration(facts: ChampionFacts): Promise<string | null> {
     if (!this.deps.providerRouter) return null;
     const factsJson = JSON.stringify(facts, null, 2);
+    const personaName = this.isMinAvo() ? 'Min Avo' : 'Omak Peak';
     try {
       const response = await this.deps.providerRouter.execute({
         task: 'FORMAT_HYPE',
         system_prompt:
-          'Kamu Omak Peak. Turnamen Flash Peak baru selesai. Bikin pesan perayaan JUARA yang bersemangat, ' +
+          `Kamu ${personaName}. Turnamen Flash Peak baru selesai. Bikin pesan perayaan JUARA yang bersemangat, ` +
           'menggunakan HANYA fakta di <facts>. Sebut nama juara, ringkas jalannya juara (path), total gol jika ada. ' +
           'Bahasa Indonesia santai, hype, emoji secukupnya. Jangan ngarang stat/detail yang tidak ada di facts.',
         prompt: `<facts>\n${factsJson}\n</facts>\n\nBikin pesan perayaan juara.`,

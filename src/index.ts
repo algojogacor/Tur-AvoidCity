@@ -75,6 +75,7 @@ import {
   type TournamentAwardsSummary,
   type AwardsCalculationOptions,
 } from './stats/awards.js';
+import { isAvoidCityMode } from './competition/avoid-city.js';
 import { registerTournamentCommands } from './application/tournament-commands.js';
 import { registerAiNativeCommands } from './application/ai-native-commands.js';
 import type { EngagementService } from './application/engagement.js';
@@ -639,15 +640,16 @@ export class FlashPeakApp {
         };
       }
 
-      // 7. Roster / Susunan Pemain (e.g. "!siapa pemain singa fc", "!susunan pemain garuda", "!daftar roster...")
-      if (/(roster|susunan pemain|daftar pemain|lineup|pemain)/i.test(normQuery)) {
-        const isReg = /(?:gk|kiper|penjaga\s*gawang)/i.test(normQuery);
+      // 7. Roster / Susunan Pemain (e.g. "!siapa pemain singa fc", "!siapa kiper tim X", "!susunan pemain garuda")
+      if (/(roster|susunan pemain|daftar pemain|lineup|pemain|kiper)/i.test(normQuery)) {
+        const isQuery = /^(?:siapa|apa|cek|lihat|tampilkan|info)\b/i.test(normQuery);
+        const isReg = !isQuery && /(?:gk:|kiper:|inti:|cadangan:)/i.test(normQuery);
         let rosterArg = textAfterPrefix;
         if (!isReg) {
-          const teamMatch = normQuery.match(/(?:tim|roster|pemain)\s+([a-zA-Z0-9\s]+)/i);
+          const teamMatch = normQuery.match(/(?:tim|roster|pemain|kiper)\s+(?:tim\s+)?([a-zA-Z0-9\s]+)/i);
           rosterArg = teamMatch && teamMatch[1] ? teamMatch[1].trim() : textAfterPrefix;
         }
-        const cleanArg = rosterArg.replace(/^(?:daftar\s+roster|daftar\s+pemain|susunan\s+pemain|roster)\s*/i, '').trim();
+        const cleanArg = rosterArg.replace(/^(?:daftar\s+roster|daftar\s+pemain|susunan\s+pemain|roster|siapa\s+kiper|kiper)\s*/i, '').trim();
         const rosterRes = await this.commandRouter.handleMessage({
           ...message,
           text_body: `!roster ${cleanArg}`,
@@ -1098,6 +1100,12 @@ export class FlashPeakApp {
           { mime_type: 'image/jpeg', base64: mediaBuffer.toString('base64') },
           { caption }
         );
+        if (preCheck.screen_type === 'INDIVIDUAL_PLAYER_DETAIL' && (process.env.MANUAL_GOALKEEPER === 'true' || (await isAvoidCityMode(this.db)))) {
+          return {
+            handled: true,
+            replyText: '🧤 *Screenshot Statistik Kiper Diterima!* Sesuai regulasi Avoid City, statistik saves kiper dihitung manual oleh panitia setiap pukul *22.00 WIB* (khusus tim yang menang). ✅',
+          };
+        }
         if (preCheck.screen_type !== 'MAIN_MATCH_SUMMARY') {
           return { handled: false };
         }
@@ -1152,20 +1160,34 @@ export class FlashPeakApp {
       if (fRes.rows.length === 1) {
         fixtureId = String(fRes.rows[0].id);
       } else if (fRes.rows.length > 1) {
-        const lines = fRes.rows.map((r) => {
-          const row = r as unknown as Record<string, unknown>;
-          return `• *${String(row.team_a_name)}* vs *${String(row.team_b_name)}* (${String(row.round_code)}) — \`${String(row.id)}\``;
-        });
-        return {
-          handled: true,
-          replyText: [
-            '⚠️ Ada beberapa series knockout aktif — sebutkan ID fixture secara eksplisit:',
-            ...lines,
-            '',
-            'Contoh: kirim ulang foto dengan caption `!kogame <fixture_id> <skor_a>-<skor_b>`.',
-            'Daftar ID fixture juga bisa dilihat via *!schedule*.',
-          ].join('\n'),
-        };
+        // Try matching team names from caption (e.g. "[M-L1] Team A (3) vs (1) Team B")
+        const captionLower = (caption || '').toLowerCase();
+        const captionMatched = captionLower
+          ? fRes.rows.filter((r) => {
+              const row = r as unknown as Record<string, unknown>;
+              const a = String(row.team_a_name).toLowerCase();
+              const b = String(row.team_b_name).toLowerCase();
+              return captionLower.includes(a) && captionLower.includes(b);
+            })
+          : [];
+        if (captionMatched.length === 1) {
+          fixtureId = String(captionMatched[0]!.id);
+        } else {
+          const lines = fRes.rows.map((r) => {
+            const row = r as unknown as Record<string, unknown>;
+            return `• *${String(row.team_a_name)}* vs *${String(row.team_b_name)}* (${String(row.round_code)}) — \`${String(row.id)}\``;
+          });
+          return {
+            handled: true,
+            replyText: [
+              '⚠️ Ada beberapa series knockout aktif — sebutkan ID fixture secara eksplisit:',
+              ...lines,
+              '',
+              'Contoh: kirim ulang foto dengan caption `[Nama Tim A] (skor) vs (skor) [Nama Tim B]` atau `!kogame <fixture_id> <skor_a>-<skor_b>`.',
+              'Daftar ID fixture juga bisa dilihat via *!schedule*.',
+            ].join('\n'),
+          };
+        }
       }
     }
 
@@ -1175,6 +1197,12 @@ export class FlashPeakApp {
           { mime_type: 'image/jpeg', base64: mediaBuffer.toString('base64') },
           { caption }
         );
+        if (preCheck.screen_type === 'INDIVIDUAL_PLAYER_DETAIL' && (process.env.MANUAL_GOALKEEPER === 'true' || (await isAvoidCityMode(this.db)))) {
+          return {
+            handled: true,
+            replyText: '🧤 *Screenshot Statistik Kiper Diterima!* Sesuai regulasi Avoid City, statistik saves kiper dihitung manual oleh panitia setiap pukul *22.00 WIB* (khusus tim yang menang). ✅',
+          };
+        }
         if (preCheck.screen_type !== 'MAIN_MATCH_SUMMARY') {
           return { handled: false };
         }
@@ -1207,6 +1235,13 @@ export class FlashPeakApp {
       { mime_type: 'image/jpeg', base64 },
       { caption }
     );
+
+    if (classification.screen_type === 'INDIVIDUAL_PLAYER_DETAIL' && (process.env.MANUAL_GOALKEEPER === 'true' || (await isAvoidCityMode(this.db)))) {
+      return {
+        handled: true,
+        replyText: '🧤 *Screenshot Statistik Kiper Diterima!* Sesuai regulasi Avoid City, statistik saves kiper dihitung manual oleh panitia setiap pukul *22.00 WIB* (khusus tim yang menang). ✅',
+      };
+    }
 
     if (classification.screen_type !== 'MAIN_MATCH_SUMMARY') {
       return {
@@ -1379,16 +1414,25 @@ export class FlashPeakApp {
         }
       }
 
-      // Grand Final completed via the delegate photo pipeline -> tournament over.
+      // Grand Final / 3rd Place completed via the delegate photo pipeline -> complete tournament only when both are done.
+      let tournamentClosedByThisMatch = false;
       if (
         outcome.status === 'SERIES_COMPLETE' &&
-        ctxInfo.roundCode === 'FINAL' &&
+        (ctxInfo.roundCode === 'FINAL' || ctxInfo.roundCode === 'THIRD_PLACE') &&
         outcome.winnerTeamId
       ) {
-        await this.db.execute({
-          sql: `UPDATE tournaments SET status = 'COMPLETED', updated_at = ? WHERE id = ?`,
-          args: [new Date().toISOString(), ctxInfo.tournamentId],
+        const pendingFinals = await this.db.execute({
+          sql: `SELECT COUNT(*) AS cnt FROM fixtures WHERE tournament_id = ? AND round_code IN ('FINAL', 'THIRD_PLACE') AND status NOT IN ('COMPLETED', 'WALKOVER', 'CANCELLED')`,
+          args: [ctxInfo.tournamentId],
         });
+        const remainingCount = Number((pendingFinals.rows[0] as Record<string, unknown> | undefined)?.cnt ?? 0);
+        if (remainingCount === 0) {
+          await this.db.execute({
+            sql: `UPDATE tournaments SET status = 'COMPLETED', updated_at = ? WHERE id = ?`,
+            args: [new Date().toISOString(), ctxInfo.tournamentId],
+          });
+          tournamentClosedByThisMatch = true;
+        }
       }
 
       // Build the interactive per-game reply
@@ -1403,7 +1447,11 @@ export class FlashPeakApp {
         lines.push(`🏆 Pemenang series: *${winnerName}*`);
         lines.push('');
         if (ctxInfo.roundCode === 'FINAL') {
-          lines.push('👑 *GRAND FINAL selesai — turnamen tamat!* Ketik *!awards* untuk rekap penghargaan.');
+          lines.push(
+            tournamentClosedByThisMatch
+              ? '👑 *GRAND FINAL selesai — turnamen tamat!* Ketik *!awards* untuk rekap penghargaan.'
+              : '👑 *GRAND FINAL selesai!* Menunggu Perebutan Juara 3 selesai untuk penutupan resmi turnamen.'
+          );
         } else {
           lines.push('💡 _Panitia memicu ronde berikutnya dengan *!startknockout* setelah semua series ronde ini selesai._');
         }
@@ -1518,10 +1566,18 @@ export class FlashPeakApp {
         if (!matched) continue;
         const statId = randomUUID();
         await this.db.execute({
-          sql: `INSERT OR REPLACE INTO player_game_stats (
+          sql: `INSERT INTO player_game_stats (
                   id, game_id, player_id, team_id, rating, goals, assists, passes, defense_raw,
                   source_report_version_id, is_award_eligible, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+                ON CONFLICT(game_id, player_id) DO UPDATE SET
+                  rating = excluded.rating,
+                  goals = excluded.goals,
+                  assists = excluded.assists,
+                  passes = excluded.passes,
+                  defense_raw = excluded.defense_raw,
+                  source_report_version_id = excluded.source_report_version_id,
+                  is_award_eligible = 1`,
           args: [
             statId,
             gameId,
@@ -1648,7 +1704,12 @@ export class FlashPeakApp {
     options?: AwardsCalculationOptions
   ): Promise<{ awards: TournamentAwardsSummary; formattedText: string }> {
     const awards = await calculateTournamentAwards(this.db, tournamentId, options);
-    const formattedText = formatAwardsAnnouncement(tournamentTitle, awards);
+    const avoidCityActive = await isAvoidCityMode(this.db);
+    const manualGoalkeeper = avoidCityActive || process.env.MANUAL_GOALKEEPER === 'true';
+    const formattedText = formatAwardsAnnouncement(tournamentTitle, awards, {
+      manualGoalkeeper,
+      suspendGoalkeeper: avoidCityActive ? false : undefined,
+    });
     return { awards, formattedText };
   }
 

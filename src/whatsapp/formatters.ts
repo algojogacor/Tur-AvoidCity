@@ -468,7 +468,12 @@ export function formatFixturesSchedule(
   const byGroup: Record<string, Record<string, FixtureScheduleDisplayItem[]>> = {};
 
   for (const f of fixtures) {
-    const grpKey = f.groupCode ? `GRUP ${f.groupCode.toUpperCase()}` : 'BABAK GRUP';
+    const isKoRound = ['ROUND_OF_24', 'ROUND_OF_12', 'ROUND_OF_32', 'ROUND_OF_16', 'QUARTER_FINAL', 'SEMI_FINAL', 'THIRD_PLACE', 'FINAL'].includes((f.roundCode || '').toUpperCase());
+    const grpKey = f.groupCode && f.groupCode !== '-'
+      ? `GRUP ${f.groupCode.toUpperCase()}`
+      : isKoRound
+        ? 'KNOCKOUT'
+        : 'BABAK GRUP';
     const roundKey = f.roundCode
       ? f.roundCode.replace(/^ROUND_(\d+)$/i, 'Ronde $1').replace(/_/g, ' ')
       : 'Pertandingan';
@@ -1123,8 +1128,8 @@ export interface SemifinalBracketTreeParams {
   tournamentName: string;
   sf1: { teamAName: string; teamBName: string; teamAScore?: number | null; teamBScore?: number | null; isDone?: boolean };
   sf2: { teamAName: string; teamBName: string; teamAScore?: number | null; teamBScore?: number | null; isDone?: boolean };
-  thirdPlace: { teamAName: string; teamBName: string };
-  grandFinal: { teamAName: string; teamBName: string };
+  thirdPlace: { teamAName: string; teamBName: string; teamAScore?: number | null; teamBScore?: number | null; isDone?: boolean };
+  grandFinal: { teamAName: string; teamBName: string; teamAScore?: number | null; teamBScore?: number | null; isDone?: boolean };
 }
 
 /**
@@ -1141,14 +1146,14 @@ export function formatSemifinalBracketTree(params: SemifinalBracketTreeParams): 
       : '';
 
   lines.push('🌳 *SEMIFINAL (BO3 — LIVE)*');
-  lines.push(`┌ SF 1: *${params.sf1.teamAName}* (Host) vs *${params.sf1.teamBName}*${scoreOf(params.sf1)}`);
-  lines.push(`└ SF 2: *${params.sf2.teamAName}* (Host) vs *${params.sf2.teamBName}*${scoreOf(params.sf2)}`);
+  lines.push(`┌ SF 1: *${params.sf1.teamAName}* vs *${params.sf1.teamBName}*${scoreOf(params.sf1)}`);
+  lines.push(`└ SF 2: *${params.sf2.teamAName}* vs *${params.sf2.teamBName}*${scoreOf(params.sf2)}`);
   lines.push('');
   lines.push('🥉 *PEREBUTAN JUARA 3 (BO3 — LIVE)*');
-  lines.push(`  ⚔️ *${params.thirdPlace.teamAName}* vs *${params.thirdPlace.teamBName}*`);
+  lines.push(`  ⚔️ *${params.thirdPlace.teamAName}* vs *${params.thirdPlace.teamBName}*${scoreOf(params.thirdPlace)}`);
   lines.push('');
   lines.push('👑 *GRAND FINAL (BO3 — LIVE)*');
-  lines.push(`  ⚔️ *${params.grandFinal.teamAName}* vs *${params.grandFinal.teamBName}*`);
+  lines.push(`  ⚔️ *${params.grandFinal.teamAName}* vs *${params.grandFinal.teamBName}*${scoreOf(params.grandFinal)}`);
   lines.push('──────────────────────────────');
   lines.push('💡 _Format: BO3 (First to 2 wins). Room dibuat oleh Host/Streamer panitia._');
   return lines.join('\n');

@@ -70,10 +70,11 @@ export class TriviaService {
     let text = fact.fact;
     if (this.deps.providerRouter) {
       try {
+        const personaName = (process.env.BOT_PERSONA || '').trim().toLowerCase() === 'min_avo' ? 'Min Avo' : 'Omak Peak';
         const response = await this.deps.providerRouter.execute({
           task: 'REPHRASE_TRIVIA',
           system_prompt:
-            'Kamu Omak Peak. Rephrase fakta Flash Peak berikut agar lebih hidup dan variatif (bahasa Indonesia santai), ' +
+            `Kamu ${personaName}. Rephrase fakta Flash Peak berikut agar lebih hidup dan variatif (bahasa Indonesia santai), ` +
             'TAPI pertahankan SEMUA fakta teknis dengan tepat — angka, nama karakter, posisi, mekanik tidak boleh berubah. ' +
             'Jangan tambahkan fakta baru yang tidak ada di input. Maksimal 2 kalimat. Output HANYA teks rephrased.',
           prompt: `Fakta asli: ${fact.fact}\n\nRephrase:`,
