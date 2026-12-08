@@ -80,6 +80,6 @@
 4. **Pelaporan Skor & Statistik Kiper:**
    * **Babak 24, 12, & 6 Besar:** Setelah match selesai, perwakilan tim pemenang (atau salah satu tim) **wajib mengirimkan screenshot papan skor akhir yang jelas** ke grup WA peserta dengan format keterangan:
      `[Babak/Grup] Nama Tim A (Skor) vs (Skor) Nama Tim B`
-   * Rekap skor, gol, assist, dan defense diproses otomatis oleh sistem AI panitia. Untuk **statistik kiper (saves)** dihitung manual oleh panitia setiap pukul **22.00 WIB** (jika peserta melampirkan screenshot kiper, AI akan menandai sudah tercatat manual oleh panitia).
-   * **Babak Semifinal, 3rd Place & Grand Final (Live Stream):** Karena pertandingan disiarkan langsung dengan panitia di dalam room, **peserta tidak perlu mengirim screenshot skor maupun kiper** — seluruh hasil dan statistik langsung dicatat oleh panitia.
+   * Rekap skor, gol, assist, dan defense diproses otomatis oleh sistem AI panitia. Untuk **statistik kiper (saves)** tetap dihitung di **seluruh babak (24 Besar s.d. Grand Final)** secara manual oleh panitia setiap pukul **22.00 WIB**; khusus **tim yang menang** mengirimkan screenshot statistik kiper (AI akan menandai sudah tercatat manual oleh panitia).
+   * **Babak Semifinal, 3rd Place & Grand Final (Live Stream):** Karena pertandingan disiarkan langsung dengan panitia di dalam room, skor dan statistik kiper tetap dihitung namun **peserta tidak perlu mengirim screenshot skor maupun kiper** — seluruh hasil dan statistik langsung dicatat oleh panitia.
 5. **Keputusan Panitia:** Segala hal di luar ketentuan di atas yang bersifat situasional atau *force majeure* diputuskan secara adil oleh Manajemen Avoid dan bersifat final.
