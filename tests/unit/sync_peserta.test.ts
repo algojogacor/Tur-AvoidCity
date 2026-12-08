@@ -380,4 +380,34 @@ describe('syncPesertaDir database sync (idempotent, history-safe)', () => {
     expect(String(team.rows[0]!.team_code)).toBe('PND');
     expect(String(team.rows[0]!.registration_status)).toBe('VERIFIED');
   });
+
+  it('skips rows flagged as duplikat/revisi when skipFlaggedDuplicates is enabled', async () => {
+    writePesertaFile('01_example_team.md', SIX_COLUMN_MD);
+    writePesertaFile(
+      '02_conflict_team.md',
+      SIX_COLUMN_MD.replace(/EXAMPLE TEAM/g, 'CONFLICT TEAM')
+        .replace(/EXM/g, 'CFL')
+        .replace(/01\. CONFLICT TEAM/g, '02. CONFLICT TEAM')
+        .replace(/#01/g, '#02')
+        .replace(/CFLㆍPlayerOne/g, 'EXMㆍPlayerOne')
+        .replace('| `10000001` | Kapten (`0812-0000-0001`) | ✅ |', '| `10000001` | Duplikat | ⚠️ Duplikat dgn `#01` (revisi) |')
+        .replace(/10000002/g, '30000002')
+        .replace(/10000003/g, '30000003')
+        .replace(/10000004/g, '30000004')
+        .replace(/10000005/g, '30000005')
+        .replace(/10000006/g, '30000006')
+        .replace(/10000007/g, '30000007')
+        .replace(/10000008/g, '30000008')
+    );
+
+    const strictRes = await syncPesertaDir(db, pesertaDir);
+    expect(strictRes.ok).toBe(false);
+
+    const relaxedRes = await syncPesertaDir(db, pesertaDir, { skipFlaggedDuplicates: true });
+    expect(relaxedRes.ok).toBe(true);
+    expect(relaxedRes.teamsSynced).toBe(2);
+    expect(relaxedRes.playersSynced).toBe(15); // 8 + 7 valid players
+    expect(relaxedRes.skippedDuplicates).toHaveLength(1);
+    expect(relaxedRes.skippedDuplicates[0]).toContain('10000001');
+  });
 });

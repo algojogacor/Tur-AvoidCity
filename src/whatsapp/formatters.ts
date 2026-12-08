@@ -947,11 +947,15 @@ export function formatTeamRoster(params: TeamRosterParams): string {
   lines.push('──────────────────────────────');
 
   lines.push('🧤 *Kiper / Inti:*');
-  params.starters.forEach((p, i) => {
-    const uid = p.uid ? ` (\`${p.uid}\`)` : '';
-    const gkMark = p.isGoalkeeper && i === 0 ? ' 🧤' : '';
-    lines.push(`  ${i + 1}. ${p.nickname}${uid}${gkMark}`);
-  });
+  if (params.starters.length === 0 && params.substitutes.length === 0) {
+    lines.push('  _(Roster belum disetor / menyusul sebelum TM)_');
+  } else {
+    params.starters.forEach((p, i) => {
+      const uid = p.uid ? ` (\`${p.uid}\`)` : '';
+      const gkMark = p.isGoalkeeper && i === 0 ? ' 🧤' : '';
+      lines.push(`  ${i + 1}. ${p.nickname}${uid}${gkMark}`);
+    });
+  }
 
   if (params.substitutes.length > 0) {
     lines.push('');

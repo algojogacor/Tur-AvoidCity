@@ -17,6 +17,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from '@libsql/client';
 import { jidNormalizedUser } from '@whiskeysockets/baileys';
+import { distance } from 'fastest-levenshtein';
 import type { CommandRouter } from '../whatsapp/router.js';
 import type { CommandContext } from '../whatsapp/types.js';
 import type { WhatsAppSender } from '../whatsapp/sender.js';
@@ -1888,6 +1889,15 @@ export function registerTournamentCommands(
   });
 
   router.registerCommand({
+    command: 'team',
+    requiredRole: 'ANY',
+    allowedInDm: true,
+    allowedInGroup: true,
+    description: 'Melihat daftar tim yang sudah terdaftar di turnamen',
+    handler: handleTeams,
+  });
+
+  router.registerCommand({
     command: 'tim',
     requiredRole: 'ANY',
     allowedInDm: true,
@@ -1938,7 +1948,8 @@ export function registerTournamentCommands(
       args: [tourneyId],
     });
     const totalTeams = Number(teamsCountRes.rows[0]?.c || 0);
-    const maxSlot = 16;
+    const isAvoidCityStatus = await checkAvoidCityMode();
+    const maxSlot = isAvoidCityStatus ? 24 : 16;
 
     let statusMsg = '';
     if (tourneyStatus === 'DRAFT') {
@@ -1947,6 +1958,24 @@ export function registerTournamentCommands(
       statusMsg = 'Turnamen Berlangsung (LIVE / ONGOING)';
     } else {
       statusMsg = tourneyStatus;
+    }
+
+    if (isAvoidCityStatus) {
+      return {
+        success: true,
+        responseText:
+          `🏆 *STATUS TURNAMEN: ${tourneyName}*\n\n` +
+          `📌 *Status Saat Ini:* ${statusMsg}\n` +
+          `👥 *Slot Tim Terdaftar:* ${totalTeams} / ${maxSlot} Tim\n` +
+          `⚔️ *Format:* Knockout 24 Besar ➔ 12 Besar ➔ 6 Besar (Mini-Grup X & Y) ➔ Semifinal & Final (BO3 Live)\n` +
+          `📲 *Daftar / Ubah Roster:* Hubungi Admin WA *${AVOID_CITY_ADMIN_WA} (Arya)*\n\n` +
+          `Menu perintah yang dapat digunakan:\n` +
+          `• *!teams* / *!team* - Melihat daftar tim terdaftar\n` +
+          `• *!roster <Nama Tim>* - Melihat susunan pemain & UID tim\n` +
+          `• *!bagan* / *!schedule* - Melihat bagan & jadwal pertandingan\n` +
+          `• *!rule* - Melihat regulasi resmi turnamen\n` +
+          `• *!help* - Menampilkan daftar perintah lengkap`,
+      };
     }
 
     return {
@@ -2799,13 +2828,36 @@ export function registerTournamentCommands(
           targetTeamName = stripped;
         }
       }
-      // Also try LIKE fallback for fuzzy match (e.g. 'zodiac' → 'Team Zodiac')
+      // Also try exact team_code or LIKE fallback (e.g. 'atl' → 'ASTRA LUMINA', 'zodiac' → 'Team Zodiac')
       if (teamRes.rows.length === 0) {
         teamRes = await db.execute({
-          sql: `SELECT id, team_name, delegate_id FROM teams WHERE tournament_id = ? AND LOWER(team_name) LIKE LOWER(?) ORDER BY LENGTH(team_name) ASC LIMIT 1`,
-          args: [tournamentId, `%${rawTeamInput}%`],
+          sql: `SELECT id, team_name, delegate_id FROM teams WHERE tournament_id = ? AND (LOWER(team_code) = LOWER(?) OR LOWER(team_name) LIKE LOWER(?) OR LOWER(COALESCE(team_code, '')) LIKE LOWER(?)) ORDER BY CASE WHEN LOWER(team_code) = LOWER(?) THEN 0 ELSE 1 END, LENGTH(team_name) ASC LIMIT 1`,
+          args: [tournamentId, targetTeamName, `%${targetTeamName}%`, `%${targetTeamName}%`, targetTeamName],
         });
-        targetTeamName = rawTeamInput;
+      }
+      // Fuzzy Levenshtein fallback for minor typos (e.g. 'nox apek' → 'NOX APEX')
+      if (teamRes.rows.length === 0 && targetTeamName.length >= 4) {
+        const allTeamsRes = await db.execute({
+          sql: `SELECT id, team_name, team_code, delegate_id FROM teams WHERE tournament_id = ?`,
+          args: [tournamentId],
+        });
+        const q = targetTeamName.toLowerCase();
+        let bestDist = Infinity;
+        let bestMatches: typeof allTeamsRes.rows = [];
+        for (const r of allTeamsRes.rows) {
+          const name = String(r.team_name).toLowerCase();
+          const code = String(r.team_code ?? '').toLowerCase();
+          const d = Math.min(distance(q, name), code ? distance(q, code) : Infinity);
+          if (d < bestDist) {
+            bestDist = d;
+            bestMatches = [r];
+          } else if (d === bestDist) {
+            bestMatches.push(r);
+          }
+        }
+        if (bestDist <= 2 && bestMatches.length === 1) {
+          teamRes = { ...allTeamsRes, rows: bestMatches };
+        }
       }
 
       if (teamRes.rows.length === 0) {

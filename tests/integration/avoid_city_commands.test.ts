@@ -360,4 +360,42 @@ describe('Avoid City WhatsApp commands (AVOID_CITY mode)', () => {
     expect(afterAwards.replyText).toContain('HXㆍMazino');
     expect(afterAwards.replyText).toContain('9 Saves');
   });
+
+  it('!team, !status, and !roster (exact, team_code, fuzzy typo, and pending) work for Avoid City', async () => {
+    const tournamentId = await createAvoidCityTournament();
+    const noxId = await seedVerifiedTeam(tournamentId, 'NOX APEX');
+    const astraId = await seedVerifiedTeam(tournamentId, 'ASTRA LUMINA');
+    await db.execute({ sql: `UPDATE teams SET team_code = 'ATL' WHERE id = ?`, args: [astraId] });
+    const now = new Date().toISOString();
+    await db.execute({
+      sql: `INSERT INTO players (id, tournament_id, team_id, nickname_raw, nickname_nfc, nickname_search_key, position, roster_slot, roster_type, game_uid, status, created_at, updated_at)
+            VALUES (?, ?, ?, 'ATL_operlek', 'ATL_operlek', 'atloperlek', 'GOALKEEPER', 1, 'STARTER', '9990001', 'ACTIVE', ?, ?)`,
+      args: [randomUUID(), tournamentId, astraId, now, now],
+    });
+    expect(noxId).toBeTruthy();
+
+    const app = createApp({ db, organizerPhone, centralGroupJid });
+
+    const teamRes = await app.handleInboundMessage(createTextMessage(regularUserJid, centralGroupJid, '!team'));
+    expect(teamRes.commandResult?.success).toBe(true);
+    expect(teamRes.replyText).toContain('2 / 24 Tim');
+
+    const statusRes = await app.handleInboundMessage(createTextMessage(regularUserJid, centralGroupJid, '!status'));
+    expect(statusRes.commandResult?.success).toBe(true);
+    expect(statusRes.replyText).toContain('2 / 24 Tim');
+    expect(statusRes.replyText).toContain('24 Besar');
+    expect(statusRes.replyText).not.toContain('4 Grup');
+
+    // Exact code match (!roster atl)
+    const codeRoster = await app.handleInboundMessage(createTextMessage(regularUserJid, centralGroupJid, '!roster atl'));
+    expect(codeRoster.commandResult?.success).toBe(true);
+    expect(codeRoster.replyText).toContain('ASTRA LUMINA');
+    expect(codeRoster.replyText).toContain('ATL_operlek');
+
+    // Fuzzy typo match + pending roster (!roster nox apek)
+    const typoRoster = await app.handleInboundMessage(createTextMessage(regularUserJid, centralGroupJid, '!roster nox apek'));
+    expect(typoRoster.commandResult?.success).toBe(true);
+    expect(typoRoster.replyText).toContain('NOX APEX');
+    expect(typoRoster.replyText).toContain('Roster belum disetor');
+  });
 });

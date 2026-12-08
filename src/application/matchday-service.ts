@@ -13,6 +13,7 @@ import type { Client } from '@libsql/client';
 import { jidNormalizedUser } from '@whiskeysockets/baileys';
 import { handleGroupDoubleWalkover, handleKnockoutDoubleRoomCardFailure } from '../competition/walkover.js';
 import { recalculateAndPersistGroupStandings } from '../competition/standings.js';
+import { getTournamentFormat } from '../competition/avoid-city.js';
 import type { WhatsAppSender } from '../whatsapp/sender.js';
 
 export interface MatchdayServiceDeps {
@@ -374,6 +375,12 @@ export class MatchdayService {
       return { hasCutoffProcessed: false, resolvedFixturesCount: 0, expiredFixtures: [] };
     }
 
+    // Avoid City Tournament S1 uses the 19.00-22.00 WIB match window with
+    // panitia-verified WO claims — never auto-forfeit at Gojiha's 19:59 WIB cutoff.
+    if ((await getTournamentFormat(this.db, activeInfo.tournamentId)) === 'AVOID_CITY') {
+      return { hasCutoffProcessed: false, resolvedFixturesCount: 0, expiredFixtures: [] };
+    }
+
     const { tournamentId, tournamentName, currentRoundCode, allRounds } = activeInfo;
     const fixtures = await this.getRoundFixturesWithDelegates(tournamentId, currentRoundCode);
 
@@ -553,6 +560,10 @@ export class MatchdayService {
       return { sent: false, pendingCount: 0 };
     }
 
+    if ((await getTournamentFormat(this.db, activeInfo.tournamentId)) === 'AVOID_CITY') {
+      return { sent: false, pendingCount: 0 };
+    }
+
     const { tournamentId, tournamentName, currentRoundCode } = activeInfo;
     const fixtures = await this.getRoundFixturesWithDelegates(tournamentId, currentRoundCode);
 
@@ -657,6 +668,7 @@ export class MatchdayService {
     }
 
     const { tournamentId, tournamentName, currentRoundCode, allRounds } = activeInfo;
+    const isAvoidCity = (await getTournamentFormat(this.db, tournamentId)) === 'AVOID_CITY';
     const { timeStr, dateStr } = this.getWibDateTime();
     const remaining = this.getTimeRemainingToCutoff();
 
@@ -664,8 +676,12 @@ export class MatchdayService {
       return [
         `🏆 *${tournamentName.toUpperCase()}*`,
         `──────────────────────────────`,
-        `✅ *Semua pertandingan babak grup telah selesai!*`,
-        `Panitia dapat memeriksa klasemen akhir dengan *!standings* atau memulai fase knockout.`,
+        isAvoidCity
+          ? `✅ *Seluruh pertandingan fase aktif telah selesai!*`
+          : `✅ *Semua pertandingan babak grup telah selesai!*`,
+        isAvoidCity
+          ? `Panitia dapat memeriksa klasemen/bagan via *!bagan* atau *!standings*.`
+          : `Panitia dapat memeriksa klasemen akhir dengan *!standings* atau memulai fase knockout.`,
       ].join('\n');
     }
 
@@ -681,8 +697,12 @@ export class MatchdayService {
     lines.push(`🏆 *Turnamen:* ${tournamentName}`);
     lines.push(`📌 *Ronde Aktif:* ${roundLabel} (dari total ${allRounds.length} ronde)`);
     lines.push(`🕒 *Waktu Server Sekarang:* ${timeStr} WIB (${dateStr})`);
-    lines.push(`⏰ *Batas Waktu Harian:* Pukul 19:59 WIB`);
-    lines.push(`⏳ *Sisa Waktu Menuju Deadline:* ${remaining.formatted}`);
+    if (isAvoidCity) {
+      lines.push(`⏰ *Jendela Tanding & WO:* Pukul 19.00–22.00 WIB (toleransi telat 5 menit)`);
+    } else {
+      lines.push(`⏰ *Batas Waktu Harian:* Pukul 19:59 WIB`);
+      lines.push(`⏳ *Sisa Waktu Menuju Deadline:* ${remaining.formatted}`);
+    }
     lines.push(``);
     lines.push(`📊 *Progres ${roundLabel}:*`);
     lines.push(`  ✅ Selesai: *${completed.length}* pertandingan`);
@@ -703,18 +723,24 @@ export class MatchdayService {
       lines.push(``);
       // REVIEW-FIX quickwin-group-null-message: quote the regulation that
       // actually applies — D-031 for group fixtures, D-032 for knockout.
-      const pendingHasKo = pending.some((f) => f.stage === 'KNOCKOUT');
-      const pendingHasGroup = pending.some((f) => f.stage !== 'KNOCKOUT');
-      if (pendingHasGroup) {
-        lines.push(`💡 _Pertandingan grup yang belum selesai pukul 19:59 WIB akan otomatis dinyatakan Double Walkover (0 poin) sesuai regulasi D-031._`);
-      }
-      if (pendingHasKo) {
-        lines.push(`💡 _Series knockout yang belum selesai pukul 19:59 WIB dinyatakan KALAH GANDA (tidak ada pemenang) sesuai regulasi D-032, dan pasangan bracket-nya mendapat bye otomatis._`);
+      if (!isAvoidCity) {
+        const pendingHasKo = pending.some((f) => f.stage === 'KNOCKOUT');
+        const pendingHasGroup = pending.some((f) => f.stage !== 'KNOCKOUT');
+        if (pendingHasGroup) {
+          lines.push(`💡 _Pertandingan grup yang belum selesai pukul 19:59 WIB akan otomatis dinyatakan Double Walkover (0 poin) sesuai regulasi D-031._`);
+        }
+        if (pendingHasKo) {
+          lines.push(`💡 _Series knockout yang belum selesai pukul 19:59 WIB dinyatakan KALAH GANDA (tidak ada pemenang) sesuai regulasi D-032, dan pasangan bracket-nya mendapat bye otomatis._`);
+        }
+      } else {
+        lines.push(`💡 _Segera bertanding di window 19.00–22.00 WIB dan kirim screenshot papan skor ke grup WA._`);
       }
     } else {
       lines.push(``);
       lines.push(`🎉 *Luar biasa! Seluruh pertandingan ${roundLabel} sudah selesai dimainkan.*`);
-      lines.push(`Ronde berikutnya akan dimulai otomatis pukul 19:59 WIB.`);
+      if (!isAvoidCity) {
+        lines.push(`Ronde berikutnya akan dimulai otomatis pukul 19:59 WIB.`);
+      }
     }
 
     return lines.join('\n');

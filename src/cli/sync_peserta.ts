@@ -48,6 +48,7 @@ export interface PesertaPlayerRow {
   posisi: string | null;
   keterangan: string | null;
   whatsapp: string | null;
+  statusText?: string | null;
   rosterType: 'STARTER' | 'SUBSTITUTE';
   position: 'GOALKEEPER' | 'OUTFIELD';
 }
@@ -284,6 +285,7 @@ export function parsePesertaMarkdown(content: string, fileName = 'peserta.md'): 
   const uidIdx = col('uid');
   const ketIdx = col('keterangan', 'ket');
   const waIdx = col('no. wa', 'no wa', 'whatsapp');
+  const statusIdx = col('status');
 
   for (let i = tableLineIdx + 1; i < lines.length; i++) {
     const line = lines[i]!;
@@ -306,6 +308,7 @@ export function parsePesertaMarkdown(content: string, fileName = 'peserta.md'): 
     const keterangan = cellAt(ketIdx) || null;
     const whatsappRaw = cellAt(waIdx);
     const whatsapp = whatsappRaw ? normalizePhone(whatsappRaw) : null;
+    const statusText = cellAt(statusIdx) || null;
 
     const slotDigits = cellAt(noIdx).replace(/[^\d]/g, '');
     const slot = slotDigits ? Number(slotDigits) : players.length + 1;
@@ -322,6 +325,7 @@ export function parsePesertaMarkdown(content: string, fileName = 'peserta.md'): 
       posisi,
       keterangan,
       whatsapp,
+      statusText,
       rosterType: isSubstitute ? 'SUBSTITUTE' : 'STARTER',
       position: isGoalkeeper ? 'GOALKEEPER' : 'OUTFIELD',
     });
@@ -417,12 +421,15 @@ export interface SyncResult {
   playersSynced: number;
   delegatesSynced: number;
   pendingRosterTeams: string[];
+  skippedDuplicates: string[];
   errors: SyncValidationError[];
 }
 
 export interface SyncPesertaOptions {
   tournamentName?: string;
   dryRun?: boolean;
+  /** Skip rows whose Status cell explicitly marks them as "duplikat" or "revisi". */
+  skipFlaggedDuplicates?: boolean;
 }
 
 async function findOrCreateDelegate(
@@ -580,9 +587,22 @@ export async function syncPesertaDir(
 
   // 1. Parse all files.
   const teams: PesertaTeamFile[] = [];
+  const skippedDuplicates: string[] = [];
   for (const file of files) {
     const content = readFileSync(path.join(pesertaDir, file), 'utf8');
-    teams.push(parsePesertaMarkdown(content, file));
+    const parsed = parsePesertaMarkdown(content, file);
+    if (options?.skipFlaggedDuplicates) {
+      const kept: PesertaPlayerRow[] = [];
+      for (const p of parsed.players) {
+        if (p.statusText && /duplikat|revisi/i.test(p.statusText)) {
+          skippedDuplicates.push(`[${parsed.fileName}] ${p.nickname}${p.uid ? ` (${p.uid})` : ''} — status: ${p.statusText}`);
+        } else {
+          kept.push(p);
+        }
+      }
+      parsed.players = kept;
+    }
+    teams.push(parsed);
   }
 
   const pendingRosterTeams = teams.filter((t) => t.players.length === 0).map((t) => t.teamName);
@@ -599,6 +619,7 @@ export async function syncPesertaDir(
       playersSynced: 0,
       delegatesSynced: 0,
       pendingRosterTeams,
+      skippedDuplicates,
       errors,
     };
   }
@@ -613,6 +634,7 @@ export async function syncPesertaDir(
       playersSynced: teams.reduce((acc, t) => acc + t.players.length, 0),
       delegatesSynced: teams.length,
       pendingRosterTeams,
+      skippedDuplicates,
       errors: [],
     };
   }
@@ -663,6 +685,7 @@ export async function syncPesertaDir(
     playersSynced,
     delegatesSynced: teams.length,
     pendingRosterTeams,
+    skippedDuplicates,
     errors: [],
   };
 }
@@ -671,8 +694,20 @@ export async function syncPesertaDir(
 // CLI entry
 // =============================================================================
 
-function parseCliArgs(argv: string[]): { pesertaDir?: string; tournamentName?: string; dbUrl?: string; dryRun: boolean } {
-  const out: { pesertaDir?: string; tournamentName?: string; dbUrl?: string; dryRun: boolean } = { dryRun: false };
+function parseCliArgs(argv: string[]): {
+  pesertaDir?: string;
+  tournamentName?: string;
+  dbUrl?: string;
+  dryRun: boolean;
+  skipFlaggedDuplicates: boolean;
+} {
+  const out: {
+    pesertaDir?: string;
+    tournamentName?: string;
+    dbUrl?: string;
+    dryRun: boolean;
+    skipFlaggedDuplicates: boolean;
+  } = { dryRun: false, skipFlaggedDuplicates: false };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === '--peserta-dir') {
@@ -689,16 +724,19 @@ function parseCliArgs(argv: string[]): { pesertaDir?: string; tournamentName?: s
       out.dbUrl = arg.slice('--db='.length);
     } else if (arg === '--dry-run') {
       out.dryRun = true;
+    } else if (arg === '--skip-flagged-duplicates') {
+      out.skipFlaggedDuplicates = true;
     } else if (arg === '--help' || arg === '-h') {
       console.log(
         [
-          'Usage: tsx src/cli/sync_peserta.ts --peserta-dir <path> [--tournament <name>] [--db <url>] [--dry-run]',
+          'Usage: tsx src/cli/sync_peserta.ts --peserta-dir <path> [--tournament <name>] [--db <url>] [--dry-run] [--skip-flagged-duplicates]',
           '',
           'Options:',
-          '  --peserta-dir <path>   Directory containing peserta/*.md team files (required)',
-          '  --tournament <name>    Target tournament name (default: active tournament or "AVOID CITY TOURNAMENT S1")',
-          '  --db <url>             Database URL (default: TURSO_DATABASE_URL env or file:local.sqlite)',
-          '  --dry-run              Validate files without writing to the database',
+          '  --peserta-dir <path>         Directory containing peserta/*.md team files (required)',
+          '  --tournament <name>          Target tournament name (default: active tournament or "AVOID CITY TOURNAMENT S1")',
+          '  --db <url>                   Database URL (default: TURSO_DATABASE_URL env or file:local.sqlite)',
+          '  --dry-run                    Validate files without writing to the database',
+          '  --skip-flagged-duplicates    Skip rows whose Status column marks duplikat/revisi',
         ].join('\n')
       );
       process.exit(0);
@@ -735,6 +773,7 @@ async function main(): Promise<void> {
     const result = await syncPesertaDir(db, args.pesertaDir, {
       tournamentName: args.tournamentName,
       dryRun: args.dryRun,
+      skipFlaggedDuplicates: args.skipFlaggedDuplicates,
     });
 
     if (!result.ok) {
@@ -754,6 +793,12 @@ async function main(): Promise<void> {
       console.log(`   Tim disinkronkan: ${result.teamsSynced}`);
       console.log(`   Pemain disinkronkan: ${result.playersSynced}`);
       console.log('   Riwayat pertandingan & statistik TIDAK dihapus (upsert aman).');
+    }
+    if (result.skippedDuplicates.length > 0) {
+      console.log(`⚠️ Baris dilewati (status duplikat/revisi):`);
+      for (const s of result.skippedDuplicates) {
+        console.log(`   • ${s}`);
+      }
     }
     if (result.pendingRosterTeams.length > 0) {
       console.log(`⏳ Roster masih menunggu data (0 pemain): ${result.pendingRosterTeams.join(', ')}`);

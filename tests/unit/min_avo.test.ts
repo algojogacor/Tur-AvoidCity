@@ -12,6 +12,7 @@ import {
   OMAK_PEAK_INTRO,
   type OmakPeakContext,
 } from '../../src/application/omak-peak.js';
+import { MatchdayService } from '../../src/application/matchday-service.js';
 
 const emptyContext: OmakPeakContext = {
   today_fixtures: [],
@@ -162,5 +163,34 @@ describe('Trusted context rules for AVOID_CITY tournaments', () => {
     expect(context.tournament?.kickoff_time).toBe('19:00');
     expect(context.tournament?.confirmation_deadline).toBe('22:00');
     expect(context.tournament?.grace_period_minutes).toBe(5);
+    expect(context.awards_status?.goalkeeper_award_suspended).toBe(false);
+    expect(context.awards_status?.active_awards).toContain('BEST_GOALKEEPER');
+  });
+
+  it('prevents MatchdayService 19:59 WIB auto-cutoff on AVOID_CITY tournaments', async () => {
+    const t = await createTournament(db, { name: 'Avoid City Tournament S1', format: 'AVOID_CITY' });
+    await db.execute({ sql: `UPDATE tournaments SET status = 'ACTIVE' WHERE id = ?`, args: [t.id] });
+    const now = new Date().toISOString();
+    const tA = randomUUID();
+    const tB = randomUUID();
+    await db.execute({
+      sql: `INSERT INTO teams (id, tournament_id, team_name, registration_status, created_at, updated_at) VALUES (?, ?, 'Team A', 'VERIFIED', ?, ?), (?, ?, 'Team B', 'VERIFIED', ?, ?)`,
+      args: [tA, t.id, now, now, tB, t.id, now, now],
+    });
+    const fId = randomUUID();
+    await db.execute({
+      sql: `INSERT INTO fixtures (id, tournament_id, stage, group_id, round_code, team_a_id, team_b_id, left_side_team_id, scheduled_at, timezone, host_team_id, host_assignment_reason, status, created_at, updated_at)
+            VALUES (?, ?, 'KNOCKOUT', NULL, 'ROUND_OF_24', ?, ?, ?, ?, 'Asia/Jakarta', ?, 'DEFAULT_LEFT_SIDE', 'SCHEDULED', ?, ?)`,
+      args: [fId, t.id, tA, tB, tA, now, tA, now, now],
+    });
+
+    const matchday = new MatchdayService({ db });
+    const cutoff = await matchday.processDailyCutoff(true);
+    expect(cutoff.hasCutoffProcessed).toBe(false);
+    expect(cutoff.resolvedFixturesCount).toBe(0);
+
+    const statusText = await matchday.formatMatchdayStatus();
+    expect(statusText).toContain('19.00–22.00 WIB');
+    expect(statusText).not.toContain('19:59 WIB');
   });
 });

@@ -587,7 +587,7 @@ function formatRoundLabel(roundCode: string | null | undefined): string {
   return roundCode.replace(/_/g, ' ');
 }
 
-function getWibInfo(): { wibNow: string; cutoffTime: string; timeRemaining: string } {
+function getWibInfo(isAvoidCity = false): { wibNow: string; cutoffTime: string; timeRemaining: string } {
   const now = new Date();
   const formatter = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Jakarta',
@@ -604,14 +604,14 @@ function getWibInfo(): { wibNow: string; cutoffTime: string; timeRemaining: stri
   const hours = parseInt(p.hour, 10);
   const minutes = parseInt(p.minute, 10);
   const currentTotal = hours * 60 + minutes;
-  const cutoffTotal = 19 * 60 + 59;
+  const cutoffTotal = isAvoidCity ? 22 * 60 : 19 * 60 + 59;
   let diff = cutoffTotal - currentTotal;
   if (diff < 0) diff += 24 * 60;
   const hoursLeft = Math.floor(diff / 60);
   const minsLeft = diff % 60;
   return {
     wibNow: `${p.hour}:${p.minute} WIB (${p.year}-${p.month}-${p.day})`,
-    cutoffTime: '19:59 WIB',
+    cutoffTime: isAvoidCity ? '22:00 WIB' : '19:59 WIB',
     timeRemaining: `${hoursLeft} jam ${minsLeft} menit`,
   };
 }
@@ -714,7 +714,7 @@ export async function buildOmakPeakContext(
     currentRoundCode = null;
   }
 
-  const { wibNow, cutoffTime, timeRemaining } = getWibInfo();
+  const { wibNow, cutoffTime, timeRemaining } = getWibInfo(tournamentIsAvoidCity);
 
   const baseTournament = {
     name: tournamentName,
@@ -1042,7 +1042,16 @@ export async function buildOmakPeakContext(
   let finalDelegates = teams_and_delegates;
 
   if (mode === 'ENTITY_PRUNED' && (effectiveIntent === 'TOURNAMENT' || effectiveIntent === 'HYBRID')) {
-    const matchedTeams = matchTeams(options?.userMessage || '');
+    const queryLower = (options?.userMessage || '').toLowerCase();
+    const matchedTeams = tournamentIsAvoidCity
+      ? teams_and_delegates
+          .filter(
+            (td) =>
+              queryLower.includes(td.team_name.toLowerCase()) ||
+              (td.team_code && queryLower.includes(td.team_code.toLowerCase()))
+          )
+          .map((td) => td.team_name)
+      : matchTeams(options?.userMessage || '');
     if (matchedTeams.length > 0) {
       const matchedTeamSet = new Set(matchedTeams.map((t) => t.toLowerCase()));
       finalFixtures = today_fixtures.filter(
@@ -1052,9 +1061,11 @@ export async function buildOmakPeakContext(
       );
 
       const matchedGroups = new Set<string>();
-      for (const t of TEAMS) {
-        if (isTeamMatch(t.name, matchedTeamSet)) {
-          matchedGroups.add(t.group);
+      if (!tournamentIsAvoidCity) {
+        for (const t of TEAMS) {
+          if (isTeamMatch(t.name, matchedTeamSet)) {
+            matchedGroups.add(t.group);
+          }
         }
       }
       for (const td of teams_and_delegates) {
@@ -1083,6 +1094,25 @@ export async function buildOmakPeakContext(
     finalGameKnowledge = pruneGameKnowledge(finalGameKnowledge, options?.userMessage);
   }
 
+  const awards_status = tournamentIsAvoidCity
+    ? {
+        goalkeeper_award_suspended: false,
+        active_awards: [
+          'GOLDEN_BOOT (Top Scorer)',
+          'TOP_ASSIST',
+          'BEST_DEFENDER',
+          'BEST_GOALKEEPER',
+        ],
+        notes:
+          'Seluruh penghargaan aktif: Golden Boot, Top Assist, Best Defender, dan Best Goalkeeper. Statistik kiper dihitung manual oleh panitia setiap pukul 22.00 WIB dari seluruh babak (24 Besar s.d. Grand Final).',
+      }
+    : {
+        goalkeeper_award_suspended: true,
+        active_awards: ['GOLDEN_BOOT (Top Scorer)', 'TOP_ASSIST', 'BEST_DEFENDER'],
+        notes:
+          'Penghargaan kiper (Best Goalkeeper) ditangguhkan sementara selama season ini. Penghargaan individu aktif: Golden Boot, Top Assist, Best Defender.',
+      };
+
   return {
     tournament: baseTournament,
     today_fixtures: finalFixtures,
@@ -1090,11 +1120,7 @@ export async function buildOmakPeakContext(
     top_scorers,
     top_assists,
     top_defenders,
-    awards_status: {
-      goalkeeper_award_suspended: true,
-      active_awards: ['GOLDEN_BOOT (Top Scorer)', 'TOP_ASSIST', 'BEST_DEFENDER'],
-      notes: 'Penghargaan kiper (Best Goalkeeper) ditangguhkan sementara selama season ini. Penghargaan individu aktif: Golden Boot, Top Assist, Best Defender.',
-    },
+    awards_status,
     teams_and_delegates: finalDelegates,
     team_rosters: finalRosters,
     quiz_leaderboard,
