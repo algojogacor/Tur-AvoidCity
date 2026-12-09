@@ -494,9 +494,11 @@ export class OmakPeakService {
           rateLimited: false,
         };
       }
+      // Convert Markdown **bold** to WhatsApp *bold* so no literal double asterisks render in chat.
+      const whatsappText = text.replace(/\*\*([^*\n]+)\*\*/g, '*$1*');
       // Gunakan smartTruncate dengan batas pengaman 5.000 karakter (setara ~1.500-1.800 token)
       // agar analisa panjang tetap tuntas dan utuh, namun mencegah runaway loop/spam.
-      const finalText = smartTruncate(text, 5000);
+      const finalText = smartTruncate(whatsappText, 5000);
       // Extract WhatsApp mentions for any @<id> in finalText matching a delegate_whatsapp in context
       const mentionsSet = new Set<string>();
       for (const td of context.teams_and_delegates) {

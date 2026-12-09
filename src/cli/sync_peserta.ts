@@ -201,16 +201,20 @@ export function parsePesertaMarkdown(content: string, fileName = 'peserta.md'): 
       const digits = value.replace(/[^\d]/g, '');
       slotNumber = digits ? Number(digits) : null;
     } else if (key === 'kapten tim' || key === 'kapten') {
-      captainName = value || null;
+      const cleaned = value.replace(/`/g, '').replace(/\*([^*]+)\*/g, '$1').trim();
+      const nonPhone = cleaned.replace(/(?:\+?\d[\d\s()-]{6,})/g, '').trim();
+      captainName = nonPhone ? cleaned : null;
     } else if (
       key === 'kapten / delegasi tim' ||
       key === 'kapten / delegasi wa' ||
       key === 'kapten / pic tim' ||
       key === 'kapten / delegasi'
     ) {
-      captainName = value || null;
-      if (!delegateName && value && !/^\+?\d[\d\s-]+$/.test(value)) {
-        delegateName = value;
+      const cleaned = value.replace(/`/g, '').replace(/\*([^*]+)\*/g, '$1').trim();
+      const nonPhone = cleaned.replace(/(?:\+?\d[\d\s()-]{6,})/g, '').trim();
+      captainName = nonPhone ? cleaned : null;
+      if (!delegateName && nonPhone) {
+        delegateName = cleaned;
       }
       delegateRawAddresses.push(...extractAddresses(value));
     } else if (key === 'nomor whatsapp kapten') {
@@ -224,8 +228,11 @@ export function parsePesertaMarkdown(content: string, fileName = 'peserta.md'): 
       key === 'delegasi wa'
     ) {
       delegateRawAddresses.push(...extractAddresses(value));
-      if (!delegateName && value && !/^\+?\d[\d\s-]+$/.test(value)) {
-        delegateName = value;
+      const cleaned = value.replace(/`/g, '').replace(/\*([^*]+)\*/g, '$1').trim();
+      // Ignore pure phone/annotated-phone values like "+62 821-6388-5442 (082163885442)"
+      const nonPhone = cleaned.replace(/(?:\+?\d[\d\s()-]{6,})/g, '').replace(/[()]/g, '').trim();
+      if (!delegateName && nonPhone) {
+        delegateName = cleaned;
       }
     } else if (
       key === 'nomor whatsapp pendaftar' ||
@@ -505,10 +512,16 @@ function nicknameSearchKey(nickname: string): string {
 async function upsertTeam(db: Client, tournamentId: string, team: PesertaTeamFile): Promise<number> {
   const now = new Date().toISOString();
 
-  // 1. Delegate.
+  // 1. Delegate (preserve both captain & delegate names when distinct).
+  const cleanCaptain = team.captainName?.trim() || null;
+  const cleanDelegate = team.delegateName?.trim() || null;
+  const resolvedDelegateDisplay =
+    cleanCaptain && cleanDelegate && cleanCaptain.toLowerCase() !== cleanDelegate.toLowerCase()
+      ? `${cleanCaptain} (Delegasi: ${cleanDelegate})`
+      : cleanDelegate || cleanCaptain || team.teamName;
   const delegateId = await findOrCreateDelegate(
     db,
-    team.delegateName || team.captainName || team.teamName,
+    resolvedDelegateDisplay,
     team.delegateAddresses.length > 0 ? team.delegateAddresses : []
   );
 
