@@ -410,4 +410,31 @@ describe('syncPesertaDir database sync (idempotent, history-safe)', () => {
     expect(relaxedRes.skippedDuplicates).toHaveLength(1);
     expect(relaxedRes.skippedDuplicates[0]).toContain('10000001');
   });
+
+  it('parses Kapten / Delegasi WA display_name and strips double-backtick Markdown inline nicknames', async () => {
+    writePesertaFile(
+      '12_the_apostles.md',
+      `# 12. THE APOSTLES (\`XII\`)
+
+* **Nomor Slot:** \`#12\`
+* **Nama Tim Resmi:** \`THE APOSTLES\` (\`XII\`)
+* **Kapten / Delegasi WA:** \`XIIㆍClify⚚\`
+* **Nomor WhatsApp Delegasi:** \`+62 831-2955-5607\`
+* **WhatsApp LID:** \`157728731349246@lid\`
+* **Status Pembayaran HTM (Rp 12.000):** ✅ **LUNAS**
+
+| No | Role | Nama | Posisi | Nickname In-Game | UID | No. WA | Status |
+| :-: | :--- | :--- | :---: | :--- | :---: | :--- | :---: |
+| 1 | Inti 1 | - | GK | \`XIIㆍAJ⚚\` | \`15468090\` | \`087852417076\` | ✅ |
+| 7 | Cadangan 2 | - | ST | \`\`XIIㆍMARIOo\`⚚\`\` | \`10070415\` | \`085792021145\` | ✅ |
+`
+    );
+
+    const res = await syncPesertaDir(db, pesertaDir);
+    expect(res.ok).toBe(true);
+    const delRow = await db.execute('SELECT display_name FROM delegates');
+    expect(String(delRow.rows[0]!.display_name)).toBe('XIIㆍClify⚚');
+    const pRow = await db.execute("SELECT nickname_raw FROM players WHERE game_uid = '10070415'");
+    expect(String(pRow.rows[0]!.nickname_raw)).toBe('XIIㆍMARIOo`⚚');
+  });
 });

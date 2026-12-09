@@ -394,13 +394,20 @@ export class CommandRouter {
         const avoidCityHidden = new Set([
           'onboarding', 'addteam', 'drawknockout', 'ganti', 'bukaganti',
         ]);
+        const avoidCityDescriptions: Record<string, string> = isAvoidCityHelp
+          ? {
+              draw: 'Mengundi bagan 24 Besar (Bagan Kiri & Kanan, min. 12 tim) dan membuat jadwal (Admin only)',
+              roster: 'Melihat susunan pemain & UID tim terdaftar (Format 5+4, read-only)',
+            }
+          : {};
 
         const available: string[] = [];
         for (const [cmd, def] of this.commands.entries()) {
           if (isAvoidCityHelp && (aliasNames.has(cmd) || avoidCityHidden.has(cmd))) continue;
           if (def.requiredRole === 'ORGANIZER' && ctx.role !== 'ORGANIZER') continue;
           if (def.requiredRole === 'DELEGATE' && ctx.role === 'UNKNOWN') continue;
-          available.push(`• *!${cmd}* — ${def.description || 'Tidak ada deskripsi'}`);
+          const desc = avoidCityDescriptions[cmd] || def.description || 'Tidak ada deskripsi';
+          available.push(`• *!${cmd}* — ${desc}`);
         }
 
         const header = isAvoidCityHelp

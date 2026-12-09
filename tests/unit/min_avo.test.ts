@@ -284,4 +284,30 @@ describe('Trusted context rules for AVOID_CITY tournaments', () => {
       else process.env.BOT_PERSONA = prevEnv;
     }
   });
+
+  it('preserves registered_teams_count & registered_team_names even when ENTITY_PRUNED narrows to 1 team', async () => {
+    const t = await createTournament(db, { name: 'Avoid City Tournament S1', format: 'AVOID_CITY' });
+    const now = new Date().toISOString();
+    for (const [nm, code] of [['THE APOSTLES', 'XII'], ['ASTRA LUMINA', 'ATL'], ['NOX APEX', 'NOX']]) {
+      await db.execute({
+        sql: `INSERT INTO teams (id, tournament_id, team_name, team_code, registration_status, created_at, updated_at)
+              VALUES (?, ?, ?, ?, 'VERIFIED', ?, ?)`,
+        args: [randomUUID(), t.id, nm, code, now, now],
+      });
+    }
+    const prevRouting = process.env.OMAK_PEAK_ROUTING_MODE;
+    process.env.OMAK_PEAK_ROUTING_MODE = 'ENTITY_PRUNED';
+    try {
+      const ctx = await buildOmakPeakContext(db, {
+        intent: 'TOURNAMENT',
+        userMessage: 'ada berapa tim dan siapa kapten The Apostles?',
+      });
+      expect(ctx.teams_and_delegates).toHaveLength(1);
+      expect(ctx.tournament?.registered_teams_count).toBe(3);
+      expect(ctx.tournament?.registered_team_names).toHaveLength(3);
+    } finally {
+      if (prevRouting === undefined) delete process.env.OMAK_PEAK_ROUTING_MODE;
+      else process.env.OMAK_PEAK_ROUTING_MODE = prevRouting;
+    }
+  });
 });

@@ -15,6 +15,8 @@ export interface OmakPeakContext {
   tournament?: {
     name: string;
     status: string;
+    registered_teams_count?: number;
+    registered_team_names?: string[];
     current_round_code?: string | null;
     current_round_label?: string | null;
     wib_now?: string;

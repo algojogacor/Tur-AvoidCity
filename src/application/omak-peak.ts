@@ -1150,7 +1150,11 @@ export async function buildOmakPeakContext(
       };
 
   return {
-    tournament: baseTournament,
+    tournament: {
+      ...baseTournament,
+      registered_teams_count: teams_and_delegates.length,
+      registered_team_names: teams_and_delegates.map((t) => t.team_name),
+    },
     today_fixtures: finalFixtures,
     standings_by_group: finalStandings,
     top_scorers,

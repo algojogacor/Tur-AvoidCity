@@ -75,6 +75,7 @@ function cleanInline(raw: string): string {
     .replace(/[\s|]*$/, '')
     .replace(/^\*\*(.*)\*\*$/, '$1')
     .replace(/^\*(.*)\*$/, '$1')
+    .replace(/^``([\s\S]*)``$/, '$1')
     .replace(/^`(.*)`$/, '$1')
     .trim();
 }
@@ -199,9 +200,14 @@ export function parsePesertaMarkdown(content: string, fileName = 'peserta.md'): 
     } else if (key === 'nomor slot') {
       const digits = value.replace(/[^\d]/g, '');
       slotNumber = digits ? Number(digits) : null;
-    } else if (key === 'kapten tim') {
+    } else if (key === 'kapten tim' || key === 'kapten') {
       captainName = value || null;
-    } else if (key === 'kapten / delegasi tim' || key === 'kapten / pic tim') {
+    } else if (
+      key === 'kapten / delegasi tim' ||
+      key === 'kapten / delegasi wa' ||
+      key === 'kapten / pic tim' ||
+      key === 'kapten / delegasi'
+    ) {
       captainName = value || null;
       if (!delegateName && value && !/^\+?\d[\d\s-]+$/.test(value)) {
         delegateName = value;
@@ -445,6 +451,12 @@ async function findOrCreateDelegate(
     });
     if (res.rows.length > 0) {
       const delegateId = String((res.rows[0] as Record<string, unknown>).delegate_id);
+      if (displayName) {
+        await db.execute({
+          sql: 'UPDATE delegates SET display_name = ?, updated_at = ? WHERE id = ?',
+          args: [displayName, new Date().toISOString(), delegateId],
+        });
+      }
       // Attach any missing identities to the SAME delegate (alias merge by evidence).
       await attachIdentities(db, delegateId, addresses);
       return delegateId;
