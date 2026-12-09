@@ -533,14 +533,19 @@ async function upsertTeam(db: Client, tournamentId: string, team: PesertaTeamFil
     });
   }
 
-  // 3. Players — upsert by (tournament_id, nickname_nfc).
+  // 3. Players — upsert by (tournament_id, nickname_nfc) or (tournament_id, game_uid).
   let playerCount = 0;
   for (const p of team.players) {
     const nicknameNfc = p.nickname.normalize('NFC');
-    const existingRes = await db.execute({
-      sql: `SELECT id, team_id FROM players WHERE tournament_id = ? AND nickname_nfc = ? LIMIT 1`,
-      args: [tournamentId, nicknameNfc],
-    });
+    const existingRes = p.uid
+      ? await db.execute({
+          sql: `SELECT id, team_id FROM players WHERE tournament_id = ? AND (nickname_nfc = ? OR game_uid = ?) LIMIT 1`,
+          args: [tournamentId, nicknameNfc, p.uid],
+        })
+      : await db.execute({
+          sql: `SELECT id, team_id FROM players WHERE tournament_id = ? AND nickname_nfc = ? LIMIT 1`,
+          args: [tournamentId, nicknameNfc],
+        });
 
     if (existingRes.rows.length > 0) {
       const row = existingRes.rows[0] as Record<string, unknown>;
@@ -556,9 +561,9 @@ async function upsertTeam(db: Client, tournamentId: string, team: PesertaTeamFil
         );
       }
       await db.execute({
-        sql: `UPDATE players SET team_id = ?, nickname_raw = ?, nickname_search_key = ?, position = ?, roster_slot = ?, roster_type = ?, game_uid = ?, status = 'ACTIVE', updated_at = ?
+        sql: `UPDATE players SET team_id = ?, nickname_raw = ?, nickname_nfc = ?, nickname_search_key = ?, position = ?, roster_slot = ?, roster_type = ?, game_uid = ?, status = 'ACTIVE', updated_at = ?
               WHERE id = ?`,
-        args: [teamId, p.nickname, nicknameSearchKey(p.nickname), p.position, p.slot, p.rosterType, p.uid, now, String(row.id)],
+        args: [teamId, p.nickname, nicknameNfc, nicknameSearchKey(p.nickname), p.position, p.slot, p.rosterType, p.uid, now, String(row.id)],
       });
     } else {
       await db.execute({

@@ -436,5 +436,28 @@ describe('syncPesertaDir database sync (idempotent, history-safe)', () => {
     expect(String(delRow.rows[0]!.display_name)).toBe('XIIㆍClify⚚');
     const pRow = await db.execute("SELECT nickname_raw FROM players WHERE game_uid = '10070415'");
     expect(String(pRow.rows[0]!.nickname_raw)).toBe('XIIㆍMARIOo`⚚');
+
+    // Re-sync after player renames nickname while keeping same game_uid (no UNIQUE error)
+    writePesertaFile(
+      '12_the_apostles.md',
+      `# 12. THE APOSTLES (\`XII\`)
+
+* **Nomor Slot:** \`#12\`
+* **Nama Tim Resmi:** \`THE APOSTLES\` (\`XII\`)
+* **Kapten / Delegasi WA:** \`XIIㆍClify⚚\`
+* **Nomor WhatsApp Delegasi:** \`+62 831-2955-5607\`
+* **Status Pembayaran HTM (Rp 12.000):** ✅ **LUNAS**
+
+| No | Role | Nama | Posisi | Nickname In-Game | UID | No. WA | Status |
+| :-: | :--- | :--- | :---: | :--- | :---: | :--- | :---: |
+| 1 | Inti 1 | - | GK | \`XIIㆍAJ⚚\` | \`15468090\` | \`087852417076\` | ✅ |
+| 7 | Cadangan 2 | - | ST | \`XIIㆍMARIO_NEW⚚\` | \`10070415\` | \`085792021145\` | ✅ |
+`
+    );
+    const res2 = await syncPesertaDir(db, pesertaDir);
+    expect(res2.ok).toBe(true);
+    const pRow2 = await db.execute("SELECT nickname_raw, nickname_nfc FROM players WHERE game_uid = '10070415'");
+    expect(String(pRow2.rows[0]!.nickname_raw)).toBe('XIIㆍMARIO_NEW⚚');
+    expect(String(pRow2.rows[0]!.nickname_nfc)).toBe('XIIㆍMARIO_NEW⚚');
   });
 });
