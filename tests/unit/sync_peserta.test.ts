@@ -437,6 +437,28 @@ describe('syncPesertaDir database sync (idempotent, history-safe)', () => {
     const pRow = await db.execute("SELECT nickname_raw FROM players WHERE game_uid = '10070415'");
     expect(String(pRow.rows[0]!.nickname_raw)).toBe('XIIㆍMARIOo`⚚');
 
+    // When a file has real name "Gema Ramadhan" in header + IGN "HXㆍGemPiw" in roster, display_name uses IGN.
+    writePesertaFile(
+      '02_helix.md',
+      `# 02. HELIX ECLIPSE
+
+* **Nomor Slot:** \`#02\`
+* **Nama Tim Resmi:** \`HELIX ECLIPSE\`
+* **Delegasi / PIC Tim:** \`Gema Ramadhan\` (\`HXㆍGemPiw\`)
+* **Nomor WhatsApp:** \`+62 851-5503-1316\`
+
+| No | Role | Nama | Nickname In-Game | UID | No. WA | Status |
+| :-: | :--- | :--- | :--- | :---: | :--- | :---: |
+| 1 | Inti 1 (Ketua/PIC) | Gema Ramadhan | \`HXㆍGemPiw\` | \`10007830\` | \`085155031316\` | ✅ |
+`
+    );
+    const resIgn = await syncPesertaDir(db, pesertaDir);
+    expect(resIgn.ok).toBe(true);
+    const helixDel = await db.execute(
+      "SELECT d.display_name FROM teams t JOIN delegates d ON d.id = t.delegate_id WHERE t.team_name = 'HELIX ECLIPSE'"
+    );
+    expect(String(helixDel.rows[0]!.display_name)).toBe('HXㆍGemPiw');
+
     // Re-sync after player renames nickname while keeping same game_uid (no UNIQUE error)
     writePesertaFile(
       '12_the_apostles.md',

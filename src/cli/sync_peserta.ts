@@ -504,6 +504,40 @@ function nicknameSearchKey(nickname: string): string {
   return nickname.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+function resolveInGameDelegateDisplay(team: PesertaTeamFile): string {
+  const captainPlayer = team.players.find((p) =>
+    /\b(?:kapten|ketua|captain)\b|\(c\)/i.test(`${p.role} ${p.keterangan ?? ''}`)
+  );
+  const addressPhones = new Set(
+    team.delegateAddresses.map((a) => a.replace(/@.*$/, '')).filter((d) => /^\d+$/.test(d))
+  );
+  const waMatchedPlayer = team.players.find(
+    (p) => p.whatsapp && addressPhones.has(p.whatsapp)
+  );
+  const waDelegatePlayer = team.players.find(
+    (p) =>
+      (/\b(?:delegasi|pendaftar)\b/i.test(`${p.role} ${p.keterangan ?? ''}`) ||
+        (p.whatsapp && addressPhones.has(p.whatsapp))) &&
+      p.nickname !== captainPlayer?.nickname
+  );
+
+  const primaryNick = captainPlayer?.nickname || waMatchedPlayer?.nickname;
+  if (primaryNick) {
+    return waDelegatePlayer && waDelegatePlayer.nickname !== primaryNick
+      ? `${primaryNick} (Delegasi: ${waDelegatePlayer.nickname})`
+      : primaryNick;
+  }
+
+  const cleanCaptain = team.captainName?.trim() || null;
+  const cleanDelegate = team.delegateName?.trim() || null;
+  const rawFallback = cleanCaptain || cleanDelegate || team.teamName;
+  return (
+    rawFallback
+      .replace(/\s*\*?\([^)]*(?:nama wa|wa tersimpan|nama kapten|divisi)[^)]*\)\*?/gi, '')
+      .trim() || rawFallback
+  );
+}
+
 /**
  * Upserts one team (identity + delegate + roster) into the tournament.
  * Never deletes: players absent from the Markdown are left untouched so match
@@ -512,13 +546,8 @@ function nicknameSearchKey(nickname: string): string {
 async function upsertTeam(db: Client, tournamentId: string, team: PesertaTeamFile): Promise<number> {
   const now = new Date().toISOString();
 
-  // 1. Delegate (preserve both captain & delegate names when distinct).
-  const cleanCaptain = team.captainName?.trim() || null;
-  const cleanDelegate = team.delegateName?.trim() || null;
-  const resolvedDelegateDisplay =
-    cleanCaptain && cleanDelegate && cleanCaptain.toLowerCase() !== cleanDelegate.toLowerCase()
-      ? `${cleanCaptain} (Delegasi: ${cleanDelegate})`
-      : cleanDelegate || cleanCaptain || team.teamName;
+  // 1. Delegate (prefer in-game captain/delegate nickname from roster).
+  const resolvedDelegateDisplay = resolveInGameDelegateDisplay(team);
   const delegateId = await findOrCreateDelegate(
     db,
     resolvedDelegateDisplay,
