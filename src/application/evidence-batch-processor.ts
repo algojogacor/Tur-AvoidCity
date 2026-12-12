@@ -180,7 +180,7 @@ export async function processClaimedBatch(
               targetChatId,
               status: 'DRAFT_CREATED',
               whatsappSummary:
-                '🧤 *Screenshot statistik kiper terdeteksi* — sudah tercatat manual oleh panitia.\n\n' +
+                '🧤 *Screenshot statistik kiper terdeteksi* — saves kiper kini otomatis terbaca dari papan skor utama (`SIMPAN/SAVES`), dan rekap manual panitia hanya dilakukan ketika pembacaan otomatis gagal.\n\n' +
                 'ℹ️ _Jika belum mengirim screenshot papan skor akhir pertandingan, silakan kirim juga papan skornya._',
             };
           }
@@ -257,7 +257,7 @@ export async function processClaimedBatch(
             targetChatId,
             status: 'DRAFT_CREATED',
             whatsappSummary:
-              '🧤 *Screenshot statistik kiper terdeteksi* — sudah tercatat manual oleh panitia.\n\n' +
+              '🧤 *Screenshot statistik kiper terdeteksi* — saves kiper kini otomatis terbaca dari papan skor utama (`SIMPAN/SAVES`), dan rekap manual panitia hanya dilakukan ketika pembacaan otomatis gagal.\n\n' +
               'ℹ️ _Jika belum mengirim screenshot papan skor akhir pertandingan, silakan kirim juga papan skornya._',
           };
         }

@@ -1103,7 +1103,7 @@ export class FlashPeakApp {
         if (preCheck.screen_type === 'INDIVIDUAL_PLAYER_DETAIL' && (process.env.MANUAL_GOALKEEPER === 'true' || (await isAvoidCityMode(this.db)))) {
           return {
             handled: true,
-            replyText: '🧤 *Screenshot Statistik Kiper Diterima!* Sesuai regulasi Avoid City, statistik saves kiper dihitung manual oleh panitia setiap pukul *22.00 WIB* (khusus tim yang menang). ✅',
+            replyText: '🧤 *Screenshot Statistik Kiper Diterima!* Saves kiper kini otomatis terbaca dari papan skor utama (`SIMPAN/SAVES`), dan rekap manual panitia (*!setgk*) hanya dilakukan apabila pembacaan otomatis gagal (khusus tim yang menang). ✅',
           };
         }
         if (preCheck.screen_type !== 'MAIN_MATCH_SUMMARY') {
@@ -1200,7 +1200,7 @@ export class FlashPeakApp {
         if (preCheck.screen_type === 'INDIVIDUAL_PLAYER_DETAIL' && (process.env.MANUAL_GOALKEEPER === 'true' || (await isAvoidCityMode(this.db)))) {
           return {
             handled: true,
-            replyText: '🧤 *Screenshot Statistik Kiper Diterima!* Sesuai regulasi Avoid City, statistik saves kiper dihitung manual oleh panitia setiap pukul *22.00 WIB* (khusus tim yang menang). ✅',
+            replyText: '🧤 *Screenshot Statistik Kiper Diterima!* Saves kiper kini otomatis terbaca dari papan skor utama (`SIMPAN/SAVES`), dan rekap manual panitia (*!setgk*) hanya dilakukan apabila pembacaan otomatis gagal (khusus tim yang menang). ✅',
           };
         }
         if (preCheck.screen_type !== 'MAIN_MATCH_SUMMARY') {
@@ -1239,7 +1239,7 @@ export class FlashPeakApp {
     if (classification.screen_type === 'INDIVIDUAL_PLAYER_DETAIL' && (process.env.MANUAL_GOALKEEPER === 'true' || (await isAvoidCityMode(this.db)))) {
       return {
         handled: true,
-        replyText: '🧤 *Screenshot Statistik Kiper Diterima!* Sesuai regulasi Avoid City, statistik saves kiper dihitung manual oleh panitia setiap pukul *22.00 WIB* (khusus tim yang menang). ✅',
+        replyText: '🧤 *Screenshot Statistik Kiper Diterima!* Saves kiper kini otomatis terbaca dari papan skor utama (`SIMPAN/SAVES`), dan rekap manual panitia (*!setgk*) hanya dilakukan apabila pembacaan otomatis gagal (khusus tim yang menang). ✅',
       };
     }
 

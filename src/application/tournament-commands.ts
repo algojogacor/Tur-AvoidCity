@@ -2888,7 +2888,7 @@ export function registerTournamentCommands(
           ``,
           `6. 📸 *Pelaporan Skor & Stats Kiper:*`,
           `   • *24, 12 & 6 Besar:* Kirim *screenshot papan skor akhir* ke grup WA dengan caption *[Babak/Grup] Tim A (Skor) vs (Skor) Tim B*.`,
-          `   • *Statistik Kiper (Semua Babak s.d. Final):* Dihitung manual oleh panitia tiap pukul *22.00 WIB*. Khusus *tim yang menang* pada laga tersebut mengirimkan screenshot stats kiper (AI akan menandai sudah tercatat manual oleh panitia).`,
+          `   • *Statistik Kiper (Semua Babak s.d. Final):* Dihitung khusus *tim yang menang* dan otomatis terbaca dari baris GK (*SIMPAN*) pada papan skor utama; rekap manual oleh panitia hanya dilakukan ketika pembacaan otomatis gagal.`,
           `   • *Semifinal, 3rd Place & Grand Final (Live Stream):* Skor & stats kiper tetap dihitung; peserta *tidak perlu kirim screenshot* karena dicatat langsung oleh panitia dari room/live.`,
           `──────────────────────────────`,
           `💰 *Prizepool:* Total Rp 300.000 (Juara 1 Rp 150.000 • Juara 2 Rp 90.000 • Juara 3 Rp 60.000)`,
