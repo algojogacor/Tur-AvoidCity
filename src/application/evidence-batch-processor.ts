@@ -767,7 +767,7 @@ export async function processClaimedBatch(
     if (gkDetailAssets.length > 0) {
       if (isManualGk) {
         validation.warnings.push(
-          '🧤 Screenshot statistik kiper terdeteksi — sudah tercatat manual oleh panitia.'
+          '🧤 Screenshot statistik kiper terdeteksi — saves kiper kini otomatis terbaca dari papan skor utama (`SIMPAN/SAVES`), dan rekap manual panitia hanya dilakukan ketika pembacaan otomatis gagal.'
         );
       } else if (isGkSuspended) {
         validation.warnings.push(

@@ -470,7 +470,7 @@ describe('Evidence media download guards (B-2)', () => {
     const res = await processClaimedBatch(deps, batch!);
     expect(res.status).toBe('DRAFT_CREATED');
     expect(res.draftVersion?.status).toBe('PENDING_APPROVAL');
-    expect(res.whatsappSummary).toContain('sudah tercatat manual oleh panitia');
+    expect(res.whatsappSummary).toContain('rekap manual panitia hanya dilakukan ketika pembacaan otomatis gagal');
     expect(res.whatsappSummary).not.toContain('ditangguhkan');
     expect(res.whatsappSummary).not.toContain('Bukti kiper belum lengkap');
   });
@@ -497,7 +497,7 @@ describe('Evidence media download guards (B-2)', () => {
 
     const res = await processClaimedBatch(deps, batch!);
     expect(res.status).toBe('DRAFT_CREATED');
-    expect(res.whatsappSummary).toContain('sudah tercatat manual oleh panitia');
+    expect(res.whatsappSummary).toContain('rekap manual panitia hanya dilakukan ketika pembacaan otomatis gagal');
     expect(res.whatsappSummary).not.toContain('ditangguhkan');
   });
 });
