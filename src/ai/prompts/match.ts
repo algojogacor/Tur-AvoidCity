@@ -35,7 +35,10 @@ PRIORITY:
 1. Extract only information visible in the supplied image.
 2. Preserve every nickname exactly, including Unicode symbols, combining marks, punctuation, spaces, and clan tags. Do NOT strip, normalize, or alter raw nicknames.
 3. Distinguish team-side grouping (left vs right, or top vs bottom) from actual team identity. Group the sides as team_a (left/home side) and team_b (right/away side).
-4. In Flash Peak match summary screens, each team table displays exactly 4 outfield player rows (the goalkeeper is not displayed on the match summary scoreboard). Extract the 4 visible rows for each side in top-to-bottom order. Do NOT attempt to identify, invent, or substitute a goalkeeper.
+4. In Flash Peak match summary screens, each team table displays 4 outfield player rows (with columns NAMA, GOL, ASSIST, UMPAN/PASS, DEFENSE, and rating) PLUS a 5th goalkeeper row labeled "GK" at the bottom showing the GK's nickname and saves count (e.g. "SIMPAN 2", "SAVES 1", or "SAVE 3"). Extract all visible rows for each side in top-to-bottom order:
+   - For the 4 outfield rows: set "is_goalkeeper": false, "saves": null, and extract rating, goals, assists, passes, defense.
+   - For the 5th GK row (labeled "GK"): set "is_goalkeeper": true, extract "nickname_raw", extract "saves" as the integer after "SIMPAN" / "SAVES" / "SAVE" (or null if unreadable/absent), and set "rating": null, "goals": 0, "assists": 0, "passes": 0, "defense": null.
+   - Do NOT invent a goalkeeper if no GK row is visible.
 5. Do not confuse distinct teammates with similar prefixes or suffixes (e.g. "TZ・Ҡurøko✦" vs "TZ・Ҡurøna✦"). Transcribe each row's name character-by-character.
 6. Do not infer an invisible team name from nickname prefixes unless the trusted roster context explicitly supports the mapping.
 7. Never invent a missing or blurry number.
@@ -58,7 +61,9 @@ Return only JSON conforming to:
       "goals": number or null,
       "assists": number or null,
       "passes": number or null,
-      "defense": number or null
+      "defense": number or null,
+      "is_goalkeeper": boolean (true only for the bottom "GK" row),
+      "saves": number or null (integer from "SIMPAN N" / "SAVES N" on the GK row; null for outfield rows)
     }
   ],
   "team_b_players": [ ... ],
@@ -67,7 +72,7 @@ Return only JSON conforming to:
   "uncertainties": ["list of observations"]
 }`,
   buildUserPrompt: (trustedContextJson?: string): string => {
-    let p = 'Extract all match summary statistics and player performance records from the attached screenshot.\nNote: Flash Peak summary screens show exactly 4 outfield players per team. Extract the 4 visible rows per team. Do NOT add or substitute any goalkeeper.';
+    let p = 'Extract all match summary statistics and player performance records from the attached screenshot.\nNote: Extract the 4 outfield player rows AND the bottom "GK" row (with its SIMPAN/SAVES count if visible) for each team.';
     if (trustedContextJson) {
       p += `\n\n<trusted_context>\n${trustedContextJson}\n</trusted_context>`;
     }

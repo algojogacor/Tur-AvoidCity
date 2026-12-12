@@ -37,6 +37,7 @@ import {
 } from '../../src/ai/router.js';
 import { ImageClassifier } from '../../src/ai/classifier.js';
 import { MatchSummaryExtractor } from '../../src/ai/extractors/match.js';
+import { mainMatchExtractionOutputSchema } from '../../src/ai/prompts/match.js';
 import { GoalkeeperDetailExtractor } from '../../src/ai/extractors/goalkeeper.js';
 import { resolveGoalkeeperIdentity } from '../../src/ai/extractors/gk-identity.js';
 import {
@@ -1051,6 +1052,40 @@ describe('Fase 4: AI Pipeline & Vision', () => {
         expect(res.patch.stated_old_value).toBe(9);
         expect(res.patch.player_ordinal).toBe(3);
       }
+    });
+  });
+
+  describe('Main match scoreboard GK saves schema', () => {
+    it('parses 5-player scoreboard with GK row saves and keeps backward compatibility', () => {
+      const parsed5v5 = mainMatchExtractionOutputSchema.parse({
+        screen_type: 'MAIN_MATCH_SUMMARY',
+        team_a_score: 11,
+        team_b_score: 5,
+        result_indicator: 'MENANG',
+        team_a_players: [
+          { nickname_raw: 'AVO | ERENN々', rating: 10.0, goals: 5, assists: 2, passes: 6, defense: 5, is_mvp: true, is_svp: false },
+          { nickname_raw: 'AVO | Bunny', rating: 10.0, goals: 0, assists: 4, passes: 13, defense: 8, is_mvp: false, is_svp: false },
+          { nickname_raw: 'AVO | LemonZ〆', rating: 10.0, goals: 0, assists: 0, passes: 10, defense: 13, is_mvp: false, is_svp: false },
+          { nickname_raw: 'Mas | Ciboyy', rating: 9.9, goals: 6, assists: 0, passes: 1, defense: 1, is_mvp: false, is_svp: false },
+          { nickname_raw: 'AVO | Biapis$〆', rating: null, goals: 0, assists: 0, passes: 0, defense: null, is_mvp: false, is_svp: false, is_goalkeeper: true, saves: 2 },
+        ],
+        team_b_players: [
+          { nickname_raw: 'RVGGOS_ADE', rating: 10.0, goals: 0, assists: 2, passes: 12, defense: 15, is_mvp: false, is_svp: true },
+          { nickname_raw: 'RVG_RAX', rating: 9.7, goals: 5, assists: 0, passes: 3, defense: 2, is_mvp: false, is_svp: false },
+          { nickname_raw: 'RVG_Varasite', rating: 8.8, goals: 0, assists: 1, passes: 8, defense: 4, is_mvp: false, is_svp: false },
+          { nickname_raw: 'RVGos_STARME', rating: 7.1, goals: 0, assists: 0, passes: 8, defense: 3, is_mvp: false, is_svp: false },
+          { nickname_raw: 'RVG_kyuQ', rating: null, goals: 0, assists: 0, passes: 0, defense: null, is_mvp: false, is_svp: false, is_goalkeeper: true, saves: 1 },
+        ],
+        confidence: 0.96,
+      });
+
+      expect(parsed5v5.team_a_players).toHaveLength(5);
+      expect(parsed5v5.team_a_players[0].is_goalkeeper).toBe(false);
+      expect(parsed5v5.team_a_players[0].saves).toBeNull();
+      expect(parsed5v5.team_a_players[4].is_goalkeeper).toBe(true);
+      expect(parsed5v5.team_a_players[4].saves).toBe(2);
+      expect(parsed5v5.team_b_players[4].is_goalkeeper).toBe(true);
+      expect(parsed5v5.team_b_players[4].saves).toBe(1);
     });
   });
 });

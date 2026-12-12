@@ -424,6 +424,8 @@ export const extractedPlayerStatsSchema = z.object({
   assists: z.number().int().nonnegative().nullable(),
   passes: z.number().int().nonnegative().nullable(),
   defense: z.number().int().nonnegative().nullable(),
+  is_goalkeeper: z.boolean().optional().default(false),
+  saves: z.number().int().nonnegative().nullable().optional().default(null),
 });
 
 export const extractedMatchSummaryDataSchema = z.object({

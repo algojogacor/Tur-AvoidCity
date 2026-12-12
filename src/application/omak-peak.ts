@@ -1142,7 +1142,7 @@ export async function buildOmakPeakContext(
           'BEST_GOALKEEPER',
         ],
         notes:
-          'Seluruh penghargaan aktif: Golden Boot, Top Assist, Best Defender, dan Best Goalkeeper. Statistik kiper dihitung manual oleh panitia setiap pukul 22.00 WIB dari seluruh babak (24 Besar s.d. Grand Final).',
+          'Seluruh penghargaan aktif: Golden Boot, Top Assist, Best Defender, dan Best Goalkeeper. Statistik saves kiper otomatis terbaca dari papan skor (SIMPAN/SAVES) untuk tim pemenang dari seluruh babak (24 Besar s.d. Grand Final), dan dapat dikoreksi panitia lewat !setgk.',
       }
     : {
         goalkeeper_award_suspended: true,

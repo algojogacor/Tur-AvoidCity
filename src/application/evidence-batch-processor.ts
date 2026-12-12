@@ -678,9 +678,18 @@ export async function processClaimedBatch(
       }
     }
 
-    const resolvePlayerSaves = (nick: string, teamPlayers: any[]): number | null => {
-      const lower = nick.toLowerCase();
-      const clean = cleanSearchKey(nick);
+    const resolvePlayerSaves = (
+      player: { nickname_raw: string; is_goalkeeper?: boolean; saves?: number | null },
+      _teamPlayers: any[]
+    ): number | null => {
+      if (player.saves !== null && player.saves !== undefined) {
+        return player.saves;
+      }
+      if (player.is_goalkeeper) {
+        return 0;
+      }
+      const lower = player.nickname_raw.toLowerCase();
+      const clean = cleanSearchKey(player.nickname_raw);
       for (const [gNick, saves] of gkSavesByNickname.entries()) {
         const gClean = cleanSearchKey(gNick);
         if (
@@ -738,7 +747,7 @@ export async function processClaimedBatch(
         assists: p.assists,
         passes: p.passes,
         defense_raw: p.defense,
-        goalkeeper_saves: resolvePlayerSaves(p.nickname_raw, fullPlayersForA),
+        goalkeeper_saves: resolvePlayerSaves(p, fullPlayersForA),
       })),
       team_b_players: fullPlayersForB.map((p) => ({
         nickname_raw: p.nickname_raw,
@@ -747,7 +756,7 @@ export async function processClaimedBatch(
         assists: p.assists,
         passes: p.passes,
         defense_raw: p.defense,
-        goalkeeper_saves: resolvePlayerSaves(p.nickname_raw, fullPlayersForB),
+        goalkeeper_saves: resolvePlayerSaves(p, fullPlayersForB),
       })),
     });
 

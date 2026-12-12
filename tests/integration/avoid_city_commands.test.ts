@@ -340,9 +340,9 @@ describe('Avoid City WhatsApp commands (AVOID_CITY mode)', () => {
 
     const app = createApp({ db, organizerPhone, centralGroupJid });
 
-    // Before !setgk, !awards shows the manual 22:00 recap placeholder for GK.
+    // Before !setgk, !awards shows that GK saves are read from scoreboard or set via !setgk.
     const beforeAwards = await app.handleInboundMessage(createTextMessage(regularUserJid, centralGroupJid, '!awards'));
-    expect(beforeAwards.replyText).toContain('Menunggu rekap manual statistik kiper');
+    expect(beforeAwards.replyText).toContain('otomatis terbaca dari papan skor SIMPAN/SAVES');
 
     // Non-organizer cannot run !setgk.
     const denied = await app.handleInboundMessage(createTextMessage(regularUserJid, centralGroupJid, '!setgk Mazino 9'));

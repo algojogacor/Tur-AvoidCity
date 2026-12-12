@@ -358,7 +358,7 @@ export function formatAwardsAnnouncement(
     lines.push('_(Status: Kategori penghargaan kiper ditangguhkan sementara oleh panitia turnamen)_');
   } else if (isManualGk && awards.bestWinningGoalkeeper.winners.length === 0) {
     lines.push('🧤 *BEST WINNING GOALKEEPER* (Kiper Terbaik)');
-    lines.push('_(Menunggu rekap manual statistik kiper oleh panitia — diperbarui tiap pukul 22.00 WIB)_');
+    lines.push('_(Belum ada data saves kiper — otomatis terbaca dari papan skor SIMPAN/SAVES atau via !setgk)_');
   } else {
     lines.push(
       formatAwardSection(
@@ -368,7 +368,7 @@ export function formatAwardsAnnouncement(
         {
           isTeamAward: true,
           teamAwardNote: isManualGk
-            ? 'Statistik kiper direkap manual oleh panitia tiap pukul 22.00 WIB'
+            ? 'Statistik saves kiper diambil dari papan skor (SIMPAN/SAVES) untuk tim pemenang (+ koreksi !setgk bila perlu)'
             : 'Penghargaan kiper dianugerahkan kepada Tim mewakili seluruh rotasi kiper',
         }
       )
