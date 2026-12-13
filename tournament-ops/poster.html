@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1080, height=1350">
+<title>AVOID CUP SEASON 1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Montserrat:ital,wght@0,400;0,700;0,900;1,900&family=Rajdhani:wght@600;700;800&family=Teko:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+  body {
+    width: 1080px;
+    height: 1350px;
+    background-color: #07090e;
+    color: #ffffff;
+    font-family: 'Rajdhani', sans-serif;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* Background layers */
+  .bg-container {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+  }
+  .bg-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 20%;
+    filter: brightness(0.22) contrast(1.2) saturate(1.1);
+  }
+  .bg-gradient {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 50% 30%, rgba(245, 158, 11, 0.15) 0%, rgba(7, 9, 14, 0.85) 60%, #07090e 100%),
+                linear-gradient(180deg, rgba(7,9,14,0.7) 0%, rgba(7,9,14,0.3) 30%, rgba(7,9,14,0.95) 75%, #07090e 100%);
+  }
+  .cyber-grid {
+    position: absolute;
+    inset: 0;
+    background-image: linear-gradient(rgba(245, 158, 11, 0.05) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(245, 158, 11, 0.05) 1px, transparent 1px);
+    background-size: 40px 40px;
+    opacity: 0.6;
+  }
+
+  /* Lightning & Glow VFX */
+  .top-glow {
+    position: absolute;
+    top: -100px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 700px;
+    height: 300px;
+    background: radial-gradient(ellipse, rgba(251, 191, 36, 0.35) 0%, transparent 70%);
+    filter: blur(40px);
+    z-index: 2;
+  }
+  .mid-glow {
+    position: absolute;
+    top: 380px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 600px;
+    height: 250px;
+    background: radial-gradient(ellipse, rgba(245, 158, 11, 0.25) 0%, transparent 70%);
+    filter: blur(50px);
+    z-index: 2;
+  }
+
+  /* Content Wrapper */
+  .poster-content {
+    position: relative;
+    z-index: 10;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 35px 45px 35px 45px;
+    justify-content: space-between;
+  }
+
+  /* Header */
+  .header {
+    text-align: center;
+    position: relative;
+  }
+  .eyebrow-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(245, 158, 11, 0.15);
+    border: 1px solid rgba(245, 158, 11, 0.5);
+    padding: 6px 20px;
+    border-radius: 40px;
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 3px;
+    color: #fbbf24;
+    text-transform: uppercase;
+    box-shadow: 0 0 15px rgba(245, 158, 11, 0.2);
+  }
+  .eyebrow-badge span {
+    color: #ffffff;
+  }
+
+  /* Characters flanking */
+  .char-left {
+    position: absolute;
+    left: -40px;
+    top: 70px;
+    width: 290px;
+    height: auto;
+    z-index: 5;
+    filter: drop-shadow(0 10px 25px rgba(0,0,0,0.9)) brightness(0.9);
+    mask-image: linear-gradient(to bottom, black 70%, transparent 95%);
+    -webkit-mask-image: linear-gradient(to bottom, black 70%, transparent 95%);
+  }
+  .char-right {
+    position: absolute;
+    right: -40px;
+    top: 70px;
+    width: 290px;
+    height: auto;
+    z-index: 5;
+    filter: drop-shadow(0 10px 25px rgba(0,0,0,0.9)) brightness(0.9);
+    mask-image: linear-gradient(to bottom, black 70%, transparent 95%);
+    -webkit-mask-image: linear-gradient(to bottom, black 70%, transparent 95%);
+  }
+
+  /* Center Logo */
+  .hero-logo-box {
+    text-align: center;
+    margin-top: 10px;
+    position: relative;
+    z-index: 6;
+  }
+  .avoid-logo {
+    width: 280px;
+    height: auto;
+    filter: drop-shadow(0 0 25px rgba(251, 191, 36, 0.45)) drop-shadow(0 15px 30px rgba(0,0,0,0.9));
+  }
+  .tournament-title {
+    font-family: 'Teko', sans-serif;
+    font-size: 78px;
+    font-weight: 700;
+    line-height: 0.85;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    margin-top: -8px;
+    background: linear-gradient(180deg, #ffffff 0%, #fef08a 40%, #eab308 80%, #ca8a04 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 4px 15px rgba(234, 179, 8, 0.5));
+  }
+  .season-tag {
+    font-family: 'Montserrat', sans-serif;
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: 8px;
+    color: #94a3b8;
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+
+  /* Prizepool Hero Section */
+  .prizepool-section {
+    position: relative;
+    z-index: 8;
+    background: linear-gradient(135deg, rgba(20, 24, 34, 0.85) 0%, rgba(13, 16, 23, 0.95) 100%);
+    border: 2px solid rgba(251, 191, 36, 0.4);
+    border-radius: 18px;
+    padding: 16px 20px 18px 20px;
+    text-align: center;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), inset 0 0 20px rgba(245, 158, 11, 0.1);
+    backdrop-filter: blur(10px);
+    margin-top: 5px;
+  }
+  .prizepool-section::before {
+    content: '';
+    position: absolute;
+    top: -2px; left: 20%; right: 20%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #ffe600, transparent);
+  }
+  .prizepool-header {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 2px;
+  }
+  .prizepool-label {
+    font-family: 'Montserrat', sans-serif;
+    font-size: 15px;
+    font-weight: 900;
+    letter-spacing: 5px;
+    color: #facc15;
+    text-transform: uppercase;
+  }
+  .prizepool-amount {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 64px;
+    letter-spacing: 3px;
+    line-height: 1;
+    background: linear-gradient(180deg, #fffbeb 0%, #fde047 30%, #eab308 70%, #a16207 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 2px 12px rgba(234, 179, 8, 0.6));
+  }
+  .prizepool-cards {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr 1fr;
+    gap: 12px;
+    margin-top: 10px;
+    align-items: center;
+  }
+  .prize-card {
+    background: rgba(10, 12, 18, 0.8);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 12px;
+    padding: 8px 10px;
+    text-align: center;
+  }
+  .prize-card.first {
+    background: linear-gradient(180deg, rgba(234, 179, 8, 0.18) 0%, rgba(15, 18, 25, 0.95) 100%);
+    border: 1.5px solid #facc15;
+    box-shadow: 0 0 20px rgba(245, 158, 11, 0.25);
+    padding: 12px 10px;
+    transform: scale(1.05);
+  }
+  .prize-badge {
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: #94a3b8;
+    text-transform: uppercase;
+  }
+  .prize-card.first .prize-badge {
+    color: #fde047;
+    font-size: 15px;
+  }
+  .prize-val {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 32px;
+    line-height: 1.1;
+    color: #ffffff;
+    letter-spacing: 1px;
+  }
+  .prize-card.first .prize-val {
+    font-size: 40px;
+    color: #ffffff;
+    text-shadow: 0 0 10px rgba(251, 191, 36, 0.8);
+  }
+
+  /* Info Grid */
+  .info-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-top: 14px;
+    z-index: 8;
+  }
+  .info-box {
+    background: rgba(15, 20, 30, 0.85);
+    border: 1px solid rgba(251, 191, 36, 0.25);
+    border-radius: 12px;
+    padding: 12px 8px;
+    text-align: center;
+    backdrop-filter: blur(5px);
+  }
+  .info-box .icon {
+    font-size: 20px;
+    margin-bottom: 2px;
+  }
+  .info-box .label {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: #94a3b8;
+    text-transform: uppercase;
+  }
+  .info-box .value {
+    font-family: 'Teko', sans-serif;
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1;
+    color: #fbbf24;
+    letter-spacing: 0.5px;
+    margin-top: 2px;
+  }
+
+  /* Tournament Mechanics Ribbon */
+  .mechanics-bar {
+    background: linear-gradient(90deg, rgba(245, 158, 11, 0.1) 0%, rgba(245, 158, 11, 0.25) 50%, rgba(245, 158, 11, 0.1) 100%);
+    border-top: 1px solid rgba(251, 191, 36, 0.4);
+    border-bottom: 1px solid rgba(251, 191, 36, 0.4);
+    border-radius: 8px;
+    padding: 10px 14px;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    margin-top: 12px;
+    z-index: 8;
+  }
+  .mech-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .mech-title {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    color: #94a3b8;
+    text-transform: uppercase;
+  }
+  .mech-detail {
+    font-size: 14px;
+    font-weight: 800;
+    color: #ffffff;
+    letter-spacing: 0.5px;
+  }
+  .mech-detail span {
+    color: #facc15;
+  }
+  .mech-divider {
+    width: 1px;
+    height: 24px;
+    background: rgba(251, 191, 36, 0.3);
+  }
+
+  /* Rules Highlights & Registration Footer */
+  .footer-section {
+    display: grid;
+    grid-template-columns: 1.2fr 0.8fr;
+    gap: 14px;
+    margin-top: 12px;
+    z-index: 8;
+  }
+  .rules-card {
+    background: rgba(13, 16, 23, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 12px;
+    padding: 12px 16px;
+  }
+  .rules-title {
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 2px;
+    color: #facc15;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .rules-list {
+    list-style: none;
+    font-size: 12px;
+    color: #cbd5e1;
+    font-weight: 600;
+    line-height: 1.45;
+  }
+  .rules-list li::before {
+    content: '⚡ ';
+    color: #fbbf24;
+  }
+
+  .cta-card {
+    background: linear-gradient(135deg, rgba(234, 179, 8, 0.15) 0%, rgba(15, 20, 30, 0.95) 100%);
+    border: 1.5px solid #eab308;
+    border-radius: 12px;
+    padding: 12px 14px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    box-shadow: 0 0 15px rgba(234, 179, 8, 0.2);
+  }
+  .cta-badge {
+    background: #eab308;
+    color: #000000;
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 1px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    display: inline-block;
+    margin: 0 auto 6px auto;
+    text-transform: uppercase;
+  }
+  .cta-wa {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 24px;
+    color: #ffffff;
+    letter-spacing: 1px;
+    margin-bottom: 2px;
+  }
+  .cta-qris {
+    font-size: 11px;
+    font-weight: 700;
+    color: #94a3b8;
+    letter-spacing: 1px;
+  }
+
+  /* Bottom Signature */
+  .bottom-bar {
+    text-align: center;
+    margin-top: 10px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 3px;
+    color: #64748b;
+    text-transform: uppercase;
+    z-index: 8;
+  }
+  .bottom-bar span {
+    color: #facc15;
+  }
+</style>
+</head>
+<body>
+
+  <!-- Backgrounds -->
+  <div class="bg-container">
+    <img src="assets/bg-loading.webp" class="bg-image" alt="Background">
+    <div class="bg-gradient"></div>
+    <div class="cyber-grid"></div>
+  </div>
+
+  <!-- Ambient Glows -->
+  <div class="top-glow"></div>
+  <div class="mid-glow"></div>
+
+  <!-- Character Renders Flanking -->
+  <img src="assets/andrew.png" class="char-left" alt="Andrew">
+  <img src="assets/steffie.png" class="char-right" alt="Steffie">
+
+  <!-- Main Content -->
+  <div class="poster-content">
+
+    <!-- Header Section -->
+    <div class="header">
+      <div class="eyebrow-badge">
+        <span>⚡ AVOID CITY PRESENTS ⚡</span>
+      </div>
+      <div class="hero-logo-box">
+        <img src="assets/avoid_city_logo_transparent.png" class="avoid-logo" alt="Avoid City Logo">
+        <div class="tournament-title">CHAMPIONSHIP S1</div>
+        <div class="season-tag">WE AVOID LIMITS, WE PEAK TOGETHER</div>
+      </div>
+    </div>
+
+    <!-- Prizepool Hero Section -->
+    <div class="prizepool-section">
+      <div class="prizepool-header">
+        <span class="prizepool-label">🏆 TOTAL PRIZEPOOL 🏆</span>
+      </div>
+      <div class="prizepool-amount">Rp 250.000</div>
+      
+      <div class="prizepool-cards">
+        <div class="prize-card">
+          <div class="prize-badge">🥈 JUARA 2</div>
+          <div class="prize-val">Rp 80.000</div>
+        </div>
+        <div class="prize-card first">
+          <div class="prize-badge">👑 JUARA 1</div>
+          <div class="prize-val">Rp 120.000</div>
+        </div>
+        <div class="prize-card">
+          <div class="prize-badge">🥉 JUARA 3</div>
+          <div class="prize-val">Rp 50.000</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Info 4 Columns -->
+    <div class="info-grid">
+      <div class="info-box">
+        <div class="icon">👥</div>
+        <div class="label">KUOTA TIM</div>
+        <div class="value">24 TIM</div>
+      </div>
+      <div class="info-box">
+        <div class="icon">🎟️</div>
+        <div class="label">BIAYA DAFTAR</div>
+        <div class="value">12K / TIM</div>
+      </div>
+      <div class="info-box">
+        <div class="icon">⚔️</div>
+        <div class="label">SISTEM GAME</div>
+        <div class="value">BO1 & BO3</div>
+      </div>
+      <div class="info-box">
+        <div class="icon">📺</div>
+        <div class="label">LIVE STREAM</div>
+        <div class="value">SEMI & FINAL</div>
+      </div>
+    </div>
+
+    <!-- Tournament Mechanics -->
+    <div class="mechanics-bar">
+      <div class="mech-item">
+        <div class="mech-title">BABAK 24 & 12 BESAR</div>
+        <div class="mech-detail">BO1 <span>7 Menit</span> (Golden Goal)</div>
+      </div>
+      <div class="mech-divider"></div>
+      <div class="mech-item">
+        <div class="mech-title">BABAK 6 BESAR</div>
+        <div class="mech-detail">2 Mini-Grup (<span>Ambil Top 2</span>)</div>
+      </div>
+      <div class="mech-divider"></div>
+      <div class="mech-item">
+        <div class="mech-title">JADWAL TANDING</div>
+        <div class="mech-detail"><span>20.00 - 21.00 WIB</span></div>
+      </div>
+    </div>
+
+    <!-- Footer Rules & Registration CTA -->
+    <div class="footer-section">
+      <div class="rules-card">
+        <div class="rules-title">📌 KETENTUAN PENTING</div>
+        <ul class="rules-list">
+          <li>Roster: 5 Pemain Inti + Maksimal 4 Cadangan.</li>
+          <li>Format Golden Goal: Seri = Rematch Golden Goal 1 Poin.</li>
+          <li>Keterlambatan hadir maks 5 Menit (Melebihi = WO).</li>
+          <li>Dilarang menggunakan hero/karakter kembar 1 tim.</li>
+        </ul>
+      </div>
+
+      <div class="cta-card">
+        <div class="cta-badge">SLOT TERBATAS</div>
+        <div class="cta-wa">WA: 0895-0563-0895</div>
+        <div class="cta-qris">PEMBAYARAN VIA QRIS ALL PAYMENT</div>
+      </div>
+    </div>
+
+    <!-- Bottom Signature -->
+    <div class="bottom-bar">
+      OFFICIAL TOURNAMENT BY <span>AVOID CITY</span> • FLASHPEAK COMMUNITY
+    </div>
+
+  </div>
+
+</body>
+</html>

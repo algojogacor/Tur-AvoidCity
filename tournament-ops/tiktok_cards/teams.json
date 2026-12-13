@@ -1,0 +1,90 @@
+[
+  {
+    "slot": "01",
+    "name": "REVENGER BUTTERFLY",
+    "logo": "peserta/logos/01_rvg_alliance.jpg",
+    "output": "01_rvg_alliance_tiktok.png"
+  },
+  {
+    "slot": "02",
+    "name": "HELIX ECLIPSE",
+    "logo": "peserta/logos/02_helix_eclipse.png",
+    "output": "02_helix_eclipse_tiktok.png"
+  },
+  {
+    "slot": "03",
+    "name": "HELIX MOONBREAKER",
+    "logo": "peserta/logos/03_helix_moonbreaker.png",
+    "output": "03_helix_moonbreaker_tiktok.png",
+    "clear_inner_white": true
+  },
+  {
+    "slot": "04",
+    "name": "THE CHOSEN ONE",
+    "logo": "peserta/logos/04_the_chosen_one.jpg",
+    "output": "04_the_chosen_one_tiktok.png"
+  },
+  {
+    "slot": "05",
+    "name": "NOX APEX",
+    "logo": "peserta/logos/05_nox_apex.jpg",
+    "output": "05_nox_apex_tiktok.png",
+    "clear_inner_white": true,
+    "light_badge": true
+  },
+  {
+    "slot": "06",
+    "name": "NOX ABYSS",
+    "logo": "peserta/logos/06_nox_abyss.jpg",
+    "output": "06_nox_abyss_tiktok.png"
+  },
+  {
+    "slot": "07",
+    "name": "EVROSHEIM",
+    "logo": "peserta/logos/07_evrosheim.jpg",
+    "output": "07_evrosheim_tiktok.png"
+  },
+  {
+    "slot": "08",
+    "name": "LEVELING VERSATILITY NIGHTMARE",
+    "logo": "peserta/logos/08_lv_nightmare.jpg",
+    "output": "08_lv_nightmare_tiktok.png"
+  },
+  {
+    "slot": "09",
+    "name": "LEVELING RISING",
+    "logo": "peserta/logos/09_lv_rising.jpg",
+    "output": "09_lv_rising_tiktok.png"
+  },
+  {
+    "slot": "10",
+    "name": "ASTRA LUMINA",
+    "logo": "peserta/logos/10_astra_lumina.jpg",
+    "output": "10_astra_lumina_tiktok.png",
+    "circle_crop": true
+  },
+  {
+    "slot": "11",
+    "name": "ASTRA LUMINA NOVA",
+    "logo": "peserta/logos/11_astra_lumina_nova.jpg",
+    "output": "11_astra_lumina_nova_tiktok.png"
+  },
+  {
+    "slot": "12",
+    "name": "THE APOSTLES",
+    "logo": "peserta/logos/12_the_apostles.jpg",
+    "output": "12_the_apostles_tiktok.png"
+  },
+  {
+    "slot": "13",
+    "name": "THE BROTHER'S CONQUEROR",
+    "logo": "peserta/logos/13_brothers_conqueror.jpg",
+    "output": "13_brothers_conqueror_tiktok.png"
+  },
+  {
+    "slot": "14",
+    "name": "PANGERAN HITAM",
+    "logo": "peserta/logos/14_pangeran_hitam.jpg",
+    "output": "14_pangeran_hitam_tiktok.png"
+  }
+]
