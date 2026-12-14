@@ -335,3 +335,21 @@
 ## 14 Desember 2026, 11.29 WIB — Sync diperbaiki Builder, pengumuman terkirim
 - Sync peserta diperbaiki Builder (commit 8e35f66, sudah commit+push). DB terverifikasi operator 14 Des 11.29 WIB: 16 tim, 131 pemain ACTIVE, 6 REPLACED; !teams 16/24 termasuk 7SB INFERNO/VENOM, roster Apostles WangLing, Astra Lumina Petrus/QIL, Evrosheim final.
 - Pengumuman perbaikan sync terkirim ke grup resmi AVOID CITY TOURNAMENT S1 14 Des 11.31 WIB (key 3EB08F93D1F2EFF2315D7D): minta maaf tampilan bot tertinggal, data 16/24 terverifikasi, silakan cek !teams/!roster, close reg 15 Des 18.00 WIB, TM/drawing 20.00 WIB.
+
+## 14 Desember 2026, 11.52 WIB — Pending klarifikasi RVG BUTTERFLY
+- Delegasi RVG kirim update roster 11.43 WIB: inti sama, cadangan menulis RVG_Jerry dan RVG_Leviaxe dengan UID sama 16171318, nomor WA berbeda.
+- Klarifikasi ditanyakan ke delegasi (205828187525180@lid) 11.52 WIB, key 3EB00B07F961D1D3CC7D5F: ganti nickname atau pemain tambahan dengan UID berbeda. Roster belum diubah sampai jawaban diterima, target final sebelum close reg 15 Des 18.00 WIB.
+
+## 14 Desember 2026, 12.00 WIB — Cek autonomous
+- RVG BUTTERFLY (#01): delegasi mengoreksi 11.52 WIB, RVG_Leviaxe UID 11412015 sebagai Cadangan 4 (bukan UID sama Jerry). Bebas duplikat UID terhadap #01-#16. peserta/01 + peserta/README.md diperbarui, roster kini 9 pemain. Sync peserta sukses: 16 tim, 132 pemain. Pending klarifikasi RVG selesai.
+- Pengiriman autonomous (whitelist ack roster): 14 Des 2026 12.01 WIB ke DM delegasi RVG (205828187525180@lid), key 3EB05274842E2859921189. Total autonomous hari ini 2/6, grup 0/2.
+- Grup resmi: delegasi 7SB VENOM sudah masuk grup 11.08 WIB, cek !roster 7SB INFERNO/VENOM 11.39-11.40 WIB dan konfirmasi aman 11.42 WIB. Bot merespons normal.
+- Chat panitia Benned disapu: tidak ada data pendaftaran/roster/logo/bukti bayar baru selain 7SB yang sudah terinput; kapten 7SB VENOM belum dijawab Benned maupun delegasi Venom.
+- Ferdiansyah 11.13 WIB: room card sedang diproses. Arya membalas manual ada yang belum pasti. Kapten 7SB VENOM (nickname+UID) jadi pending mendesak untuk sheet; sudah ditanyakan ke Benned 10.55 WIB dan delegasi Venom 11.08 WIB, belum ada jawaban, tidak di-reminder ulang hari ini.
+- Sheet room card terverifikasi 12.00 WIB: Data Peserta 16 tim, UID kapten terisi 15/16 (7SB VENOM kosong pending), Data Panitia Arya/Benned/Ardhi/Riko/Siky.
+- Pending terbuka: kapten 7SB VENOM, HTM TQLA VAPE Rp12.000 belum dibayar (calon slot 17, follow-up 09.19 WIB belum dibalas Leozeo). Tidak ada pendaftar/bukti bayar/logo/skor baru lain.
+
+## 14 Desember 2026, 12.00 WIB — Label poster TikTok 7SB digeser 16-17
+- Poster TQLA VAPE slot 15 sudah tayang di TikTok, jadi label publik poster 7SB INFERNO digeser 15->16 dan 7SB VENOM 16->17 agar tidak dobel nomor. Slot resmi internal tetap INFERNO 15, VENOM 16, TQLA calon 17 belum lunas.
+- teams.json diperbarui, poster diregenerate dan terinspeksi: TEAM #16/24 INFERNO, TEAM #17/24 VENOM.
+- Kirim gambar ke WA Arya masih gagal Media upload failed on all hosts (gangguan media WA); caption koreksi terkirim teks key 3EB0C00290D066C37ABE52, gambar terlampir di chat Muse.

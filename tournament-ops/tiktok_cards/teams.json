@@ -88,19 +88,19 @@
     "output": "14_pangeran_hitam_tiktok.png"
   },
   {
-    "slot": "15",
+    "slot": "16",
     "name": "7SB INFERNO",
     "logo": "peserta/logos/15_7sb_inferno.jpg",
-    "output": "15_7sb_inferno_tiktok.png"
-  },
-  {
-    "slot": "16",
-    "name": "7SB VENOM",
-    "logo": "peserta/logos/16_7sb_venom.jpg",
-    "output": "16_7sb_venom_tiktok.png"
+    "output": "16_7sb_inferno_tiktok.png"
   },
   {
     "slot": "17",
+    "name": "7SB VENOM",
+    "logo": "peserta/logos/16_7sb_venom.jpg",
+    "output": "17_7sb_venom_tiktok.png"
+  },
+  {
+    "slot": "15",
     "name": "TQLA VAPE",
     "logo": "peserta/logos/15_tqla_vape.jpg",
     "output": "15_tqla_vape_tiktok.png"
