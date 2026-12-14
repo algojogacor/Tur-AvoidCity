@@ -234,3 +234,104 @@
 - DB sempat terkunci (SQLITE_BUSY, bot sendiri ikut kena lock). avoidcity-bot di-restart, lalu di-stop sebentar khusus untuk sync, dan di-start lagi setelahnya; bot online kembali.
 - Hasil sync: BERHASIL. 14 tim, 113 pemain aktif tersinkron. Terverifikasi di DB: REVENGER BUTTERFLY 8 pemain aktif (RVG_Jerry slot 8 ACTIVE, RVG_Fadhil REPLACED), LEVELING VERSATILITY NIGHTMARE 7, PANGERAN HITAM 5 inti masuk, kapten ATL NOVA sudah ATL_PUYOL✧ UID 11887360.
 - Git push DITAHAN: peserta/ dan tournament-ops/ belum pernah ter-track git dan berisi nomor WA peserta, bukti pembayaran, dan log operasional, sedangkan repo origin algojogacor/Tur-AvoidCity terverifikasi publik (API GitHub tanpa auth mengembalikan 200). Push apa adanya akan mempublikasikan data pribadi peserta. Menunggu keputusan Arya: jadikan repo private dulu, atau push hanya file non-sensitif dengan peserta/tournament-ops masuk .gitignore.
+
+## 13 Desember 2026, 16.25 WIB — Chat Ferdiansyah soal room card
+- Atas approval Arya, pesan update + konfirmasi jumlah/mekanisme room card terkirim ke Ferdiansyah (11665936539893@lid) sebagai Arya via waprib. Isi: 14 tim lunas, close reg 15 Des 18.00, TM 20.00, kick-off 16 Des 19.00, UID kapten 14/14 lengkap di sheet, tanya jumlah room card per UID kapten+panitia atau jumlah tertentu, update final H-1 setelah close reg. Menunggu balasan.
+
+## 13 Desember 2026, 16.26 WIB — Follow-up pembayaran TQLA VAPE (Leozeo)
+- Ditemukan: Leozeo mendaftarkan TQLA VAPE 1 slot via DM 12 Des 2026 15.00 WIB, roster 8 pemain diterima (Mikk, Manendra, Zann, HOTPAPI, Laplace, godAgung, Mateo, Syakiraa). Tim belum tercatat di peserta/14 tim lunas dan belum ada bukti bayar.
+- Atas instruksi Arya, pesan follow-up terkirim ke Leozeo (93467262885935@lid) sebagai Arya: tanya pembayaran HTM Rp12.000 ke QRIS sudah dilakukan atau belum, minta bukti transfer, close reg 15 Des 18.00 WIB. Menunggu balasan; slot belum diamankan sebelum pembayaran terverifikasi.
+
+## 13 Desember 2026, 17.05 WIB — Logo TQLA VAPE diterima, pembayaran belum
+- Leozeo membalas 16.50 WIB: pembayaran HTM belum dilakukan, minta QRIS dikirim nanti, belum keluar rumah setor tunai. Logo tim dikirim 17.05 WIB (TEQUILA VAPE Flash Peak, hitam/perak), disimpan peserta/logos/15_tqla_vape_pending.jpg. Slot belum resmi sampai bukti bayar terverifikasi; poster belum dibuat.
+
+## 13 Desember 2026, 17.05 WIB — Balasan Ferdiansyah soal room card
+- Ferdiansyah membalas: UID panitia biasanya diberi sekitar 20-30 room card per panitia; yang perlu disiapkan laporan after event (cek buku panduan komunitas). Belum menjawab jatah UID kapten tim dan kapan/proses distribusi room card setelah sheet final H-1. Menunggu arahan Arya untuk follow-up klarifikasi.
+
+## 13 Desember 2026, 17.58 WIB — Poster TQLA VAPE dibuat atas instruksi Arya
+- Arya minta poster Welcome TQLA VAPE dibuat dulu untuk post TikTok meski HTM belum lunas. Logo disalin ke tournament-ops/peserta/logos/15_tqla_vape.jpg, entry slot 15 ditambah ke tiktok_cards/teams.json, poster 15_tqla_vape_tiktok.png digenerate dan ditunjukkan ke Arya. Slot resmi tetap menunggu bukti bayar Leozeo.
+- Arya konfirmasi: UID kapten tim dapat 10 room card (sudah dia tahu); yang perlu ditanyakan ke Ferdiansyah tinggal tanggal/proses distribusi room card, khawatir birokrasi ribet.
+
+## 13 Desember 2026, 18.01 WIB — Klarifikasi tanggal room card + poster TQLA ke Eren
+- Atas instruksi Arya, pesan klarifikasi terkirim ke Ferdiansyah (key 3EB0E739B1EB9E0811DE22): jatah kapten 10 dan panitia 20-30 sudah paham, tanya proses/tanggal distribusi room card, apakah sheet final H-1 15 malam bisa turun sebelum kick-off 16 Des 19.00, atau perlu kirim daftar lebih awal karena birokrasi. Menunggu balasan.
+- Poster Welcome #15 TQLA VAPE terkirim ke Eren Fariz FP (key 3EB038F10B2C5FF1D81AF9) dengan caption TikTok template terisi, plus pesan instruksi posting (key menyusul di log chat). HTM TQLA masih belum lunas.
+
+## 13 Desember 2026, 18.00 WIB — Cek autonomous
+- Grup resmi + DM delegasi 14 tim (+ NOX FP, Leozeo, Ferdiansyah) dicek sejak 15.00 WIB: tidak ada pendaftar/bukti bayar/logo/roster/skor baru selain yang sudah ditangani manual (ack RVG 15.02, revisi nickname ATL_PUYOL 16.14, logo TQLA VAPE 17.05 pembayaran belum, balasan Ferdiansyah 17.05 + follow-up Arya 18.01 soal timing room card).
+- Bot avoidcity-bot online; DB 14 tim / 113 pemain ACTIVE (+1 REPLACED). Sheet room card terverifikasi sinkron: Data Peserta 14/14 nama tim + UID kapten, Data Panitia 6 nama + UID.
+- Tidak ada pengiriman WA autonomous run ini (reminder PANGERAN HITAM terakhir 12.29 WIB, belum 24 jam; TQLA VAPE sudah di-follow-up manual 16.26 WIB). Total autonomous hari ini 3/6, grup 0/2.
+
+## 13 Desember 2026, 18.51 WIB — PANGERAN HITAM (#14) chat perwakilan pengganti
+- D (+62 858-6406-3821, nomor kapten D'rogue) mengirim 18.42 WIB formulir 5 inti identik roster Jaw 12.30 WIB + 18.43 WIB logo yang sama. Tidak ada perubahan roster.
+- Arya menegaskan posisi pemain tidak penting dan tidak diurus — jangan minta posisi ke delegasi.
+- Balasan atas approval Arya terkirim sebagai Arya 18.51 WIB, key 3EB0DDB89D3AEDA5919958: ack 5 inti + logo, kiper/cadangan boleh menyusul sebelum close reg 15 Des 18.00 WIB, perwakilan mohon masuk grup peserta.
+
+## 13 Desember 2026, 21.00 WIB — Cek autonomous
+- Grup resmi: tidak ada pesan baru sejak Jaw keluar 11.46 WIB. Tidak ada pendaftar/bukti bayar/logo/roster/screenshot skor baru sejak cek 18.00 WIB.
+- Ferdiansyah membalas 20.24 WIB "Bisa kok" atas pertanyaan timing room card: sheet final dikirim H-1 15 Des malam setelah close reg, room card bisa turun sebelum kick-off 16 Des 19.00 WIB. Arya sudah membalas manual "Siap" 20.25 WIB. Jatah: kapten 10, panitia 20-30 per UID.
+- PANGERAN HITAM (#14): D membalas "Okey" 18.54 WIB lalu 19.44 WIB "Btw aku blm masuk grup nya" — perwakilan pengganti belum masuk grup resmi dan butuh link invite. Kirim link grup di luar whitelist autonomous, draft disiapkan untuk approval Arya; belum dikirim.
+- TQLA VAPE: belum ada bukti bayar baru dari Leozeo (terakhir "siap bg" 17.07 WIB). HTM masih belum lunas.
+- avoidcity-bot: online. Sheet room card tidak berubah (tidak ada tim lunas/UID kapten baru). Tidak ada pengiriman WA autonomous run ini; total hari ini tetap 3/6, grup 0/2.
+
+
+## 13 Desember 2026, 21.22 WIB — Link grup ke D (PANGERAN HITAM #14)
+- D bertanya 19.44 WIB karena belum masuk grup peserta. Atas instruksi Arya, link invite grup resmi diambil via waprib dan dikirim ke D 21.22 WIB, key 3EB0E58ED0608742121417. Link tidak dicatat di file. Bergabung belum terkonfirmasi.
+
+## 14 Desember 2026, 00.00 WIB — Cek autonomous
+- Grup resmi: D (perwakilan pengganti PANGERAN HITAM #14) terkonfirmasi bergabung 13 Des 21.26 WIB via invite link. Tidak ada pesan/pendaftar/bukti bayar/logo/screenshot skor baru lain di grup sejak cek 21.00 WIB.
+- THE APOSTLES (#12): delegasi menyampaikan 13 Des 21.27 WIB `XIIㆍW4NSSS⚚` diganti `WangLing` (UID/nickname persis belum dikirim); Arya sudah meminta list roster dikirim ulang utuh 21.28-21.29 WIB, belum diterima. Roster peserta/12 belum diubah (catatan revisi pending ditambahkan); verifikasi duplikat UID menunggu list revisi.
+- Calon pendaftar baru (nomor berakhiran 91, belum tercatat di peserta/): bertanya slot tur AVO 13 Des 21.36 WIB, Arya sudah membalas manual "masih bang" 21.41 WIB. Belum ada form/bukti bayar; kontak baru di luar whitelist, tidak dihubungi autonomous.
+- TQLA VAPE: belum ada bukti bayar baru dari Leozeo (chat terakhir 13 Des 22.47 WIB bukan soal pembayaran). HTM masih belum lunas.
+- Sheet room card tidak berubah (tidak ada tim lunas/UID kapten baru; 14/14 UID kapten + 6 panitia tetap sinkron per cek terakhir). avoidcity-bot: online.
+- Tidak ada pengiriman WA autonomous (di luar jam kirim 09.00-21.00 WIB).
+
+## 14 Desember 2026, 03.00 WIB — Cek autonomous
+- Grup resmi: tidak ada pesan baru sejak D bergabung 13 Des 21.26 WIB. Tidak ada pendaftar/bukti bayar/logo/screenshot skor baru sejak cek 00.00 WIB.
+- ASTRA LUMINA (#10): delegasi/owner WA menyampaikan 13 Des 23.01 WIB mau ganti pemain; Arya sudah membalas manual 23.05 WIB masih bisa dan minta list dikirim ulang beserta pembaruannya; delegasi membalas "Ok" 14 Des 00.27 WIB. List revisi roster belum diterima, roster peserta/10 belum diubah; verifikasi duplikat UID menunggu list revisi sebelum close reg 15 Des 18.00 WIB.
+- Masih pending: THE APOSTLES (#12) list revisi WangLing, TQLA VAPE HTM belum lunas, PANGERAN HITAM (#14) kiper/cadangan menyusul.
+- Sheet room card tidak berubah (tidak ada tim lunas/UID kapten baru). avoidcity-bot: online.
+- Tidak ada pengiriman WA autonomous (di luar jam kirim 09.00-21.00 WIB).
+
+## 14 Desember 2026, 06.00 WIB — Cek autonomous
+- Grup resmi: tidak ada pesan baru sejak D bergabung 13 Des 21.26 WIB. Daftar chat terbaru: tidak ada pesan baru sejak cek 03.00 WIB; tidak ada pendaftar/bukti bayar/logo/roster revisi/screenshot skor baru.
+- Masih pending: THE APOSTLES (#12) list revisi WangLing, ASTRA LUMINA (#10) list revisi pemain, TQLA VAPE HTM Rp12.000 belum lunas, PANGERAN HITAM (#14) kiper/cadangan menyusul — semua sebelum close reg 15 Des 18.00 WIB.
+- Sheet room card tidak berubah (tidak ada tim lunas/UID kapten baru). avoidcity-bot: online.
+- Tidak ada pengiriman WA autonomous (di luar jam kirim 09.00-21.00 WIB).
+
+## 14 Desember 2026, 09.00 WIB — Cek autonomous
+- Grup resmi: tidak ada pesan baru sejak D bergabung 13 Des 21.26 WIB.
+- ASTRA LUMINA (#10): list revisi roster diterima 08.11 WIB (ATL✯Petrus 13610364 ganti ATL_IMᵕApip✯ 10281812; ATL_QIL✯ 12806617 ganti ATL ☆ Lee 11963262; 7 lain identik), bebas duplikat UID. peserta/10 diperbarui. Delegasi bertanya "Kapan main?" 08.33 WIB.
+- Masih pending: THE APOSTLES (#12) list revisi WangLing, TQLA VAPE HTM Rp12.000 belum lunas, PANGERAN HITAM (#14) kiper/cadangan menyusul — sebelum close reg 15 Des 18.00 WIB.
+- Sheet room card tidak berubah (kapten ASTRA LUMINA tetap ATL_operlek✯ 13012525). avoidcity-bot: online.
+- Pengiriman autonomous (whitelist ack roster): 14 Des 2026 09.06 WIB ke DM delegasi ASTRA LUMINA (140368473501949@lid) — ack revisi Petrus/QIL + info TM 15 Des 20.00 WIB dan kick-off 16 Des 2026. Message key 3EB07B30042754AAF78031. Total autonomous hari ini 1/6, grup 0/2.
+- Sync peserta setelah revisi ASTRA LUMINA: percobaan pertama 09.02 WIB sukses sebelum baris roster diperbaiki; tiga percobaan berikutnya GAGAL SQLITE_BUSY database is locked (DB dipegang proses bot, bot online). Roster file peserta/10 sudah benar; DB bot belum memuat Petrus/QIL. Dilaporkan ke Arya format Builder, tidak restart PM2 / tidak workaround manual.
+
+## 14 Desember 2026, 09.18 WIB — Follow-up atas instruksi Arya
+- THE APOSTLES (#12): pesan follow-up terkirim ke delegasi (key 3EB0CE90A4A06ADE32F98A): konfirmasi XII W4NSSS diganti WangLing, minta list roster lengkap + nickname persis + UID WangLing sebelum close reg 15 Des 18.00 WIB.
+- TQLA VAPE: pesan follow-up terkirim ke Leozeo (key 3EB0A00A8034126DC7B290): tanya HTM Rp12.000, minta bukti bayar, slot belum resmi sebelum lunas, minta kabar bila batal, deadline close reg 15 Des 18.00 WIB.
+- PANGERAN HITAM (#14): roster tercatat 5 pemain inti. Arya menegaskan kiper/cadangan tidak wajib, jadi tidak perlu dikejar sebagai data kurang; tambahan pemain hanya bila mereka kirim sebelum close reg.
+- Sheet room card: Fariz dihapus dari tab Data Panitia atas instruksi Arya 14 Des 2026 09.29 WIB. Panitia tersisa Arya, Benned, Ardhi, Riko, Siky (UID terverifikasi baca ulang).
+- Poster Welcome Participant: penerima sekarang Arya sendiri (keputusan 14 Des 2026 09.53 WIB, Eren out). Poster + caption TikTok diserahkan ke Arya untuk dipost sendiri, jangan kirim ke Eren.
+
+## 14 Desember 2026, 10.53 WIB — 7SB diinput resmi slot 15-16
+- Arya mengonfirmasi 7SB sudah bayar. Data dari Benned 13 Des 10.30-10.37 WIB (7SB Inferno + 7SB Venom, masing-masing 9 pemain) diinput resmi: #15 7SB INFERNO (kapten 7SB_Auderooo 14768450, WA 0853-4950-2115), #16 7SB VENOM (WA 0856-4015-8545, kapten belum ditandai). Total 16/24 tim lunas, memenuhi syarat minimal 16 tim support Flash Peak.
+- Cek duplikat UID 18 pemain 7SB terhadap peserta #01-#14 dan antar keduanya: bebas duplikat.
+- Catatan slot: poster TQLA VAPE kemarin memakai label slot 15/24, tetapi TQLA belum lunas; slot resmi 15-16 sekarang 7SB. TQLA VAPE calon slot berikutnya bila HTM terbayar sebelum close reg 15 Des 18.00 WIB.
+- Logo kedua tim 7SB belum diterima; diminta ke Benned sekalian konfirmasi kapten 7SB Venom. Poster Welcome 7SB menunggu logo, diserahkan ke Arya sendiri.
+- THE APOSTLES (#12): delegasi membalas 14 Des 10.50 WIB dengan list roster lengkap. XII WangLing UID 11972840, sama dengan UID W4NSSS sebelumnya, jadi ini ganti nickname akun yang sama, bukan pemain baru. Roster peserta/12 diperbarui, bebas duplikat. Delegasi juga menyebut roster MeAmor sudah terganti di bot.
+- Sheet room card: 7SB INFERNO + UID kapten 14768450 ditambah baris 15; 7SB VENOM baris 16 UID kapten dikosongkan pending konfirmasi. Baca ulang terverifikasi.
+- Pesan ke Benned terkirim 14 Des 10.55 WIB (key 3EB0E15D7207669FA48EA6): info 7SB slot 15-16 resmi, minta logo Inferno + Venom, konfirmasi kapten Venom.
+- EVROSHEIM (#07): kapten EGULD mengirim roster baru 14 Des 10.36 WIB (DM + grup), diterima Arya 10.49 WIB, kapten menyatakan ID aman semua 10.50 WIB. Masuk Messiu 10647466, Erenn 11312328, Batutuu 10539902; keluar DAVID, Remaar, Kuzora. peserta/07 diperbarui, bebas duplikat. DOARUG tetap 1001785 (7 digit, dinyatakan aman oleh kapten).
+- THE APOSTLES ack terkirim (key 3EB0EED77F055CCA719FBC).
+- Sync peserta 14 Des ~10.55-11.00 WIB GAGAL tiga kali: SQLITE_CONSTRAINT UNIQUE players.team_id, players.roster_slot, lalu SQLITE_BUSY database is locked, lalu constraint lagi. File peserta (7SB, Apostles, Evrosheim, Astra Lumina) sudah benar; DB bot belum memuat perubahan. Dilaporkan format Builder, tidak restart PM2.
+
+## 14 Desember 2026, 11.01-11.15 WIB — Logo + poster 7SB, link grup Venom, aturan pending baru
+- Benned kirim ulang roster kedua 7SB 10.59 WIB, isinya sama persis dengan yang terinput; kapten 7SB VENOM tetap belum ditandai. Logo kedua tim diterima: tournament-ops/peserta/logos/15_7sb_inferno.jpg dan 16_7sb_venom.jpg; file peserta diperbarui.
+- Poster Welcome dibuat: tiktok_cards/15_7sb_inferno_tiktok.png (TEAM #15/24) dan 16_7sb_venom_tiktok.png (TEAM #16/24), terinspeksi visual. teams.json: TQLA VAPE digeser label slot 17 (calon, belum lunas). Poster diserahkan ke Arya sendiri untuk dipost TikTok, tidak dikirim ke Eren/Benned/grup.
+- Link grup resmi dikirim ke delegasi 7SB VENOM +62 856-4015-8545 (key 3EB07C8A93BD417AD86C90) karena belum anggota grup; sekalian minta konfirmasi kapten Venom. Kapten INFERNO Auderooo (0853-4950-2115, tampil 7SB Venom FP) sudah anggota grup sejak 13 Des, tidak dikirim ulang.
+- Sync peserta dicoba lagi: masih gagal SQLITE_CONSTRAINT UNIQUE players.team_id, players.roster_slot. File peserta benar; DB bot belum memuat 7SB/Apostles/Evrosheim/Astra. Menunggu Builder.
+- ATURAN BARU disetujui Arya 11.01 WIB: data pendaftaran lewat siapa pun (termasuk diteruskan panitia) jadi item pending terbuka di worklog + known_incomplete sampai terinput+sync; cron cek otonom avoid-city-autonomous-checks diperbarui menyapu chat panitia (Benned, Ardhi/Riko/Siky bila JID dikenal). Pending terbuka saat ini: kapten 7SB VENOM, HTM TQLA VAPE, sync DB bot.
+
+## 14 Desember 2026, 11.29 WIB — Sync diperbaiki Builder, pengumuman terkirim
+- Sync peserta diperbaiki Builder (commit 8e35f66, sudah commit+push). DB terverifikasi operator 14 Des 11.29 WIB: 16 tim, 131 pemain ACTIVE, 6 REPLACED; !teams 16/24 termasuk 7SB INFERNO/VENOM, roster Apostles WangLing, Astra Lumina Petrus/QIL, Evrosheim final.
+- Pengumuman perbaikan sync terkirim ke grup resmi AVOID CITY TOURNAMENT S1 14 Des 11.31 WIB (key 3EB08F93D1F2EFF2315D7D): minta maaf tampilan bot tertinggal, data 16/24 terverifikasi, silakan cek !teams/!roster, close reg 15 Des 18.00 WIB, TM/drawing 20.00 WIB.

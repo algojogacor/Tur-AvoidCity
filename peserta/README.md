@@ -11,7 +11,7 @@ Folder ini menyimpan seluruh data profil tim, logo resmi, bukti pembayaran QRIS,
 
 ---
 
-## 📋 Rekap Slot Terdaftar (`14 / 24 Tim` — Semua Lunas)
+## 📋 Rekap Slot Terdaftar (`16 / 24 Tim` — Semua Lunas)
 
 | Slot | Nama Tim | Delegasi / Ketua | No. WA | Bayar | Roster | File Detail |
 | :-: | :--- | :--- | :--- | :---: | :---: | :--- |
@@ -28,5 +28,7 @@ Folder ini menyimpan seluruh data profil tim, logo resmi, bukti pembayaran QRIS,
 | 11 | **ASTRA LUMINA NOVA** (`ATL NOVA`) | Kapten: `ATL_PUYOL✧` / Delegasi: `DekNuk` (`Kz`) | `0821-4629-1544` | ✅ Lunas | ✅ 9 Pemain | [11_astra_lumina_nova.md](11_astra_lumina_nova.md) |
 | 12 | **THE APOSTLES** (`XII`) | `XIIㆍMeAmor⚚` | `0831-2955-5607` | ✅ Lunas | ✅ 9 Pemain | [12_the_apostles.md](12_the_apostles.md) |
 | 13 | **THE BROTHER'S CONQUEROR** (`BRO`) | Pendaftar: `Nico` (`Bro丨Erlanda稳`) / Kapten: `Adi` | `0822-7250-6432` / `0822-8322-0950` | ✅ Lunas | ✅ 8 Pemain | [13_brothers_conqueror.md](13_brothers_conqueror.md) |
-| 14 | **PANGERAN HITAM** | Jaw keluar grup 13 Des; calon perwakilan `0858-6406-3821` (kapten D'rogue `15761292`) | `0831-4120-3031` | ✅ Lunas | ⏳ Roster menyusul | [14_pangeran_hitam.md](14_pangeran_hitam.md) |
-| 15–24 | *(Sisa 10 slot masih tersedia)* | - | - | ⏳ | ⏳ | - |
+| 14 | **PANGERAN HITAM** | Jaw keluar grup 13 Des; perwakilan pengganti D masuk grup resmi 13 Des 21.26 WIB, `0858-6406-3821` (kapten D'rogue `15761292`) | `0831-4120-3031` | ✅ Lunas | ⏳ 5 inti tercatat, kiper/cadangan menyusul s.d. close reg | [14_pangeran_hitam.md](14_pangeran_hitam.md) |
+| 15 | **7SB INFERNO** | Kapten: `7SB_Auderooo` / data via Benned | `0853-4950-2115` | ✅ Lunas | ✅ 9 Pemain *(logo belum diterima)* | [15_7sb_inferno.md](15_7sb_inferno.md) |
+| 16 | **7SB VENOM** | Kapten belum ditandai / data via Benned | `0856-4015-8545` | ✅ Lunas | ✅ 9 Pemain *(logo + kapten pending)* | [16_7sb_venom.md](16_7sb_venom.md) |
+| 17–24 | *(Sisa 8 slot masih tersedia)* | - | - | ⏳ | ⏳ | - |

@@ -27,12 +27,15 @@
 
 | No | Role | Nickname In-Game | UID | Keterangan | Status |
 | :-: | :--- | :--- | :---: | :--- | :---: |
-| 1 | Inti 1 (Kapten) | `EVㆍEGULD` | `10159904` | Kapten (`0882-9705-2112`) | ✅ |
-| 2 | Inti 2 | `EVㆍDAVID` | `11069882` | | ✅ |
-| 3 | Inti 3 | `EVㆍJevantFp!` | `16213085` | Update resmi kapten (`17:21 WIB`) | ✅ |
-| 4 | Inti 4 | `EVㆍRemaar` | `12102053` | | ✅ |
+| 1 | Inti 1 (Kapten) | `EVㆍEGULD` | `10159904` | Kapten | ✅ |
+| 2 | Inti 2 | `EVㆍDOARUG` | `1001785` | UID 7 digit, kapten menyatakan ID sudah aman 14 Des | ✅ |
+| 3 | Inti 3 | `EVㆍJevantFp!` | `16213085` | | ✅ |
+| 4 | Inti 4 | `EVㆍMessiu` | `10647466` | Baru 14 Des | ✅ |
 | 5 | Inti 5 | `EVㆍCrown` | `10014871` | | ✅ |
-| 6 | Cadangan 1 | `EVㆍDOARUG` | `1001785` | ⚠️ Cek 7 digit UID | ✅ |
-| 7 | Cadangan 2 | `EVㆍOchunn` | `13026005` | | ✅ |
-| 8 | Cadangan 3 | `EVㆍKuzora` | `13577020` | | ✅ |
+| 6 | Cadangan 1 | `EVㆍErenn` | `11312328` | Baru 14 Des | ✅ |
+| 7 | Cadangan 2 | `EVㆍOchun` | `13026005` | | ✅ |
+| 8 | Cadangan 3 | `EVㆍBatutuu` | `10539902` | Baru 14 Des | ✅ |
 | 9 | Cadangan 4 | *(Kosong)* | - | | - |
+
+Roster diperbarui 14 Des 2026 10.36-10.50 WIB oleh kapten EV EGULD (DM + grup resmi), diterima Arya. Keluar: EV DAVID, EV Remaar, EV Kuzora. Masuk: EV Messiu, EV Erenn, EV Batutuu. Bebas duplikat UID terhadap tim lain. Kapten menyatakan ID sudah aman semua, termasuk DOARUG 7 digit.
+

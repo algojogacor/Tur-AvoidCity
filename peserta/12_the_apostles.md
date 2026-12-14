@@ -29,8 +29,10 @@
 | 2 | Inti 2 (Kapten / WA) | - | CM/ST/GK | `XIIㆍMeAmor⚚` | `11964520` | `083129555607` | ✅ |
 | 3 | Inti 3 | - | CB/ST | `XIIㆍŔōҳ̸ĕ⚚` | `12972186` | `081385522572` | ✅ |
 | 4 | Inti 4 | - | CB | `XIIㆍJohanPaw⚚` | `10017726` | `085830704365` | ✅ |
-| 5 | Inti 5 | - | ST | `XIIㆍW4NSSS⚚` | `11972840` | `085191388921` | ✅ |
+| 5 | Inti 5 | - | ST | `XIIㆍWangLing` | `11972840` | `085191388921` | ✅ |
 | 6 | Cadangan 1 | - | GK | `XIIㆍStellar⚚` | `17207034` | `085773484216` | ✅ |
 | 7 | Cadangan 2 | - | ST | ``XIIㆍMARIOo`⚚`` | `10070415` | `085792021145` | ✅ |
 | 8 | Cadangan 3 | - | CB | `XIIㆍAgoyyy⚚` | `12110987` | `085173341073` | ✅ |
 | 9 | Cadangan 4 | - | ST | `XIIㆍNanggg⚚` | `11140783` | `0895396252216` | ✅ |
+
+> ✅ *Revisi selesai (14 Des 2026 10.50 WIB):* delegasi mengirim list lengkap; `XIIㆍWangLing` UID `11972840` sama dengan UID `XIIㆍW4NSSS⚚` sebelumnya, jadi ganti nickname akun yang sama. Roster di atas sudah diperbarui.

@@ -26,10 +26,12 @@
 | :-: | :--- | :--- | :---: | :--- | :---: |
 | 1 | Inti 1 (Kapten) | `ATL_operlek✯` | `13012525` | Kapten `(C)` | ✅ |
 | 2 | Inti 2 | `ATL_But¢her✯` | `12723446` | | ✅ |
-| 3 | Inti 3 | `ATL_IMᵕApip✯` | `10281812` | | ✅ |
+| 3 | Inti 3 | `ATL✯Petrus` | `13610364` | Revisi 14 Des 2026 | ✅ |
 | 4 | Inti 4 | `ATL_EMBEGE✯` | `10197975` | | ✅ |
 | 5 | Inti 5 | `ATL✯NecroMyr` | `12285684` | | ✅ |
 | 6 | Cadangan 1 | `ATL_Maldini` | `11482273` | | ✅ |
 | 7 | Cadangan 2 | `ATL_Histeria` | `10115449` | | ✅ |
 | 8 | Cadangan 3 | `ATL✧Xylverin` | `10153440` | | ✅ |
-| 9 | Cadangan 4 | `ATL ☆ Lee` | `11963262` | | ✅ |
+| 9 | Cadangan 4 | `ATL_QIL✯` | `12806617` | Revisi 14 Des 2026 | ✅ |
+
+> ✅ *Revisi diterima 14 Des 2026 08.11 WIB:* list utuh dikirim ulang delegasi; ATL✯Petrus (13610364) menggantikan ATL_IMᵕApip✯ (10281812) di Inti 3, ATL_QIL✯ (12806617) menggantikan ATL ☆ Lee (11963262) di Cadangan 4; 7 pemain lain identik, bebas duplikat UID terhadap seluruh tim. Delegasi bertanya jadwal main 08.33 WIB.
