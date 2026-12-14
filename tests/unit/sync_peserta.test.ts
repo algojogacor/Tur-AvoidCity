@@ -10,6 +10,7 @@ import {
   normalizePhone,
   syncPesertaDir,
   validatePesertaTeams,
+  withSqliteBusyRetry,
 } from '../../src/cli/sync_peserta.js';
 
 /**
@@ -481,5 +482,141 @@ describe('syncPesertaDir database sync (idempotent, history-safe)', () => {
     const pRow2 = await db.execute("SELECT nickname_raw, nickname_nfc FROM players WHERE game_uid = '10070415'");
     expect(String(pRow2.rows[0]!.nickname_raw)).toBe('XIIㆍMARIO_NEW⚚');
     expect(String(pRow2.rows[0]!.nickname_nfc)).toBe('XIIㆍMARIO_NEW⚚');
+  });
+
+  it('replaces players in occupied slots, shifts/swaps slots, preserves REPLACED history, and allows reactivation', async () => {
+    writePesertaFile('01_example_team.md', SIX_COLUMN_MD);
+    const first = await syncPesertaDir(db, pesertaDir);
+    expect(first.ok).toBe(true);
+
+    const p2Before = await db.execute("SELECT id FROM players WHERE game_uid = '10000002'");
+    const p3Before = await db.execute("SELECT id FROM players WHERE game_uid = '10000003'");
+    const p6Before = await db.execute("SELECT id FROM players WHERE game_uid = '10000006'");
+    const p8Before = await db.execute("SELECT id FROM players WHERE game_uid = '10000008'");
+    const p2Id = String(p2Before.rows[0]!.id);
+    const p3Id = String(p3Before.rows[0]!.id);
+    const p6Id = String(p6Before.rows[0]!.id);
+    const p8Id = String(p8Before.rows[0]!.id);
+
+    // Revise roster:
+    // - slot 2 & 3 swap (PlayerTwo <-> PlayerThree)
+    // - slot 6 (SubOne) moves to slot 4 (replacing PlayerFour, who is removed)
+    // - slot 6 gets brand new player EXMㆍNewSix (10000096)
+    // - slot 8 (SubThree) is removed and replaced by EXMㆍNewEight (10000098)
+    // - slot 5 renames PlayerFive -> PlayerFiveV2 (same UID 10000005)
+    const revisedMd = `# 01. EXAMPLE TEAM (\`EXM\`)
+
+* **Nomor Slot:** \`#01\`
+* **Nama Tim Resmi:** \`EXAMPLE TEAM\` (\`EXM\`)
+* **Kapten Tim:** \`EXMㆍPlayerOne\`
+* **Nomor WhatsApp Kapten:** \`+62 812-0000-0001\`
+* **Pendaftar / Delegasi WA:** \`Delegasi Example\`
+* **Nomor WhatsApp Pendaftar:** \`+62 812-0000-0002\`
+* **Status Pembayaran HTM (Rp 12.000):** ✅ **LUNAS**
+
+| No | Role | Nickname In-Game | UID | Keterangan | Status |
+| :-: | :--- | :--- | :---: | :--- | :---: |
+| 1 | Inti 1 (Kapten) | \`EXMㆍPlayerOne\` | \`10000001\` | Kapten | ✅ |
+| 2 | Inti 2 | \`EXMㆍPlayerThree\` | \`10000003\` | Swap ke slot 2 | ✅ |
+| 3 | Inti 3 | \`EXMㆍPlayerTwo\` | \`10000002\` | Swap ke slot 3 | ✅ |
+| 4 | Inti 4 | \`EXMㆍSubOne\` | \`10000006\` | Naik inti slot 4 | ✅ |
+| 5 | Inti 5 | \`EXMㆍPlayerFiveV2\` | \`10000005\` | Ganti nick | ✅ |
+| 6 | Cadangan 1 | \`EXMㆍNewSix\` | \`10000096\` | Pemain baru | ✅ |
+| 7 | Cadangan 2 | \`EXMㆍSubTwo\` | \`10000007\` | | ✅ |
+| 8 | Cadangan 3 | \`EXMㆍNewEight\` | \`10000098\` | Pengganti slot 8 | ✅ |
+`;
+    writePesertaFile('01_example_team.md', revisedMd);
+    const second = await syncPesertaDir(db, pesertaDir);
+    expect(second.ok).toBe(true);
+    expect(second.playersSynced).toBe(8);
+
+    // Active roster reflects new slots/names and preserves IDs for moved players.
+    const activeRows = await db.execute(
+      "SELECT id, roster_slot, roster_type, nickname_raw, game_uid FROM players WHERE status = 'ACTIVE' ORDER BY roster_slot ASC"
+    );
+    expect(activeRows.rows).toHaveLength(8);
+    expect(activeRows.rows.map((r) => [Number(r.roster_slot), String(r.nickname_raw), String(r.game_uid)])).toEqual([
+      [1, 'EXMㆍPlayerOne', '10000001'],
+      [2, 'EXMㆍPlayerThree', '10000003'],
+      [3, 'EXMㆍPlayerTwo', '10000002'],
+      [4, 'EXMㆍSubOne', '10000006'],
+      [5, 'EXMㆍPlayerFiveV2', '10000005'],
+      [6, 'EXMㆍNewSix', '10000096'],
+      [7, 'EXMㆍSubTwo', '10000007'],
+      [8, 'EXMㆍNewEight', '10000098'],
+    ]);
+    expect(String(activeRows.rows[1]!.id)).toBe(p3Id);
+    expect(String(activeRows.rows[2]!.id)).toBe(p2Id);
+    expect(String(activeRows.rows[3]!.id)).toBe(p6Id);
+    expect(String(activeRows.rows[3]!.roster_type)).toBe('STARTER');
+
+    // Removed players are preserved with status='REPLACED' (never deleted).
+    const replacedRows = await db.execute(
+      "SELECT id, nickname_raw, game_uid FROM players WHERE status = 'REPLACED' ORDER BY game_uid ASC"
+    );
+    expect(replacedRows.rows.map((r) => String(r.game_uid))).toEqual(['10000004', '10000008']);
+    expect(String(replacedRows.rows[1]!.id)).toBe(p8Id);
+
+    // Previously REPLACED player (SubThree, 10000008) can be re-added into slot 9 and keeps original ID.
+    writePesertaFile(
+      '01_example_team.md',
+      `${revisedMd}| 9 | Cadangan 4 | \`EXMㆍSubThree\` | \`10000008\` | Masuk lagi | ✅ |
+`
+    );
+    const third = await syncPesertaDir(db, pesertaDir);
+    expect(third.ok).toBe(true);
+    expect(third.playersSynced).toBe(9);
+    const reactivated = await db.execute("SELECT id, status, roster_slot FROM players WHERE game_uid = '10000008'");
+    expect(String(reactivated.rows[0]!.id)).toBe(p8Id);
+    expect(String(reactivated.rows[0]!.status)).toBe('ACTIVE');
+    expect(Number(reactivated.rows[0]!.roster_slot)).toBe(9);
+  });
+
+  it('rejects duplicate roster_slot numbers within the same team file', () => {
+    const dupSlotMd = SIX_COLUMN_MD.replace('| 3 | Inti 3 |', '| 2 | Inti 3 |');
+    const team = parsePesertaMarkdown(dupSlotMd, '01_dup_slot.md');
+    const errors = validatePesertaTeams([team]);
+    expect(errors.some((e) => e.message.includes('slot 2'))).toBe(true);
+  });
+
+  it('retries transient SQLITE_BUSY errors during transaction writes', async () => {
+    writePesertaFile('01_example_team.md', SIX_COLUMN_MD);
+
+    let txAttempts = 0;
+    const proxiedDb = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop === 'transaction') {
+          return async (...args: Parameters<Client['transaction']>) => {
+            txAttempts++;
+            if (txAttempts <= 2) {
+              const err = new Error('SQLITE_BUSY: database is locked') as Error & { code: string };
+              err.code = 'SQLITE_BUSY';
+              throw err;
+            }
+            return target.transaction(...args);
+          };
+        }
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+
+    const res = await syncPesertaDir(proxiedDb, pesertaDir);
+    expect(res.ok).toBe(true);
+    expect(txAttempts).toBe(3);
+
+    let helperCalls = 0;
+    const helperVal = await withSqliteBusyRetry(
+      async () => {
+        helperCalls++;
+        if (helperCalls < 2) {
+          throw new Error('database is locked');
+        }
+        return 'ok';
+      },
+      { maxAttempts: 3, baseDelayMs: 1 }
+    );
+    expect(helperVal).toBe('ok');
+    expect(helperCalls).toBe(2);
   });
 });

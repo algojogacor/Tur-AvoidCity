@@ -387,7 +387,22 @@ export function validatePesertaTeams(
   const nickOwners = new Map<string, string>();
 
   for (const team of teams) {
+    const teamSlots = new Set<number>();
     for (const p of team.players) {
+      if (!Number.isInteger(p.slot) || p.slot < 1 || p.slot > 10) {
+        errors.push({
+          file: team.fileName,
+          message: `Slot ${p.slot} (${p.nickname}) tidak valid: roster_slot harus antara 1 dan 10.`,
+        });
+      } else if (teamSlots.has(p.slot)) {
+        errors.push({
+          file: team.fileName,
+          message: `Nomor slot ${p.slot} muncul lebih dari satu kali di roster tim ${team.teamName}.`,
+        });
+      } else {
+        teamSlots.add(p.slot);
+      }
+
       const nickKey = p.nickname.normalize('NFC').toLowerCase();
       const existingNickTeam = nickOwners.get(nickKey);
       if (existingNickTeam && existingNickTeam !== team.teamName) {
@@ -445,8 +460,55 @@ export interface SyncPesertaOptions {
   skipFlaggedDuplicates?: boolean;
 }
 
+type DbExecutor = Pick<Client, 'execute'>;
+
+const SQLITE_BUSY_MAX_ATTEMPTS = 6;
+const SQLITE_BUSY_BASE_DELAY_MS = 150;
+
+export function isSqliteBusyError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = (err as { code?: unknown }).code;
+  if (typeof code === 'string' && code.toUpperCase() === 'SQLITE_BUSY') {
+    return true;
+  }
+  const message = err instanceof Error ? err.message : String(err);
+  return /SQLITE_BUSY|database is locked/i.test(message);
+}
+
+export async function withSqliteBusyRetry<T>(
+  fn: () => Promise<T>,
+  options?: { maxAttempts?: number; baseDelayMs?: number }
+): Promise<T> {
+  const maxAttempts = options?.maxAttempts ?? SQLITE_BUSY_MAX_ATTEMPTS;
+  const baseDelayMs = options?.baseDelayMs ?? SQLITE_BUSY_BASE_DELAY_MS;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      if (!isSqliteBusyError(err) || attempt === maxAttempts - 1) {
+        throw err;
+      }
+      const delayMs =
+        Math.min(2000, baseDelayMs * 2 ** attempt) + Math.floor(Math.random() * 100);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+  throw lastError;
+}
+
+async function configureSqliteBusyTimeout(db: Client, dbUrl?: string): Promise<void> {
+  if (dbUrl && /^(?:libsql|https?):/i.test(dbUrl)) return;
+  try {
+    await db.execute('PRAGMA busy_timeout = 10000;');
+  } catch {
+    // Ignore when transport does not support PRAGMA; retry handles contention.
+  }
+}
+
 async function findOrCreateDelegate(
-  db: Client,
+  db: DbExecutor,
   displayName: string,
   addresses: string[]
 ): Promise<string> {
@@ -481,7 +543,7 @@ async function findOrCreateDelegate(
   return delegateId;
 }
 
-async function attachIdentities(db: Client, delegateId: string, addresses: string[]): Promise<void> {
+async function attachIdentities(db: DbExecutor, delegateId: string, addresses: string[]): Promise<void> {
   const now = new Date().toISOString();
   // JID addresses come first (primary); LIDs after (aliases).
   const sorted = [...addresses].sort((a, b) => (a.endsWith('@lid') ? 1 : 0) - (b.endsWith('@lid') ? 1 : 0));
@@ -540,10 +602,11 @@ function resolveInGameDelegateDisplay(team: PesertaTeamFile): string {
 
 /**
  * Upserts one team (identity + delegate + roster) into the tournament.
- * Never deletes: players absent from the Markdown are left untouched so match
- * history / statistics remain intact.
+ * Never deletes: players absent from the Markdown are marked `REPLACED` so match
+ * history / statistics remain intact while freeing `idx_players_active_team_slot`
+ * for replacements and slot shifts/swaps.
  */
-async function upsertTeam(db: Client, tournamentId: string, team: PesertaTeamFile): Promise<number> {
+async function upsertTeam(db: DbExecutor, tournamentId: string, team: PesertaTeamFile): Promise<number> {
   const now = new Date().toISOString();
 
   // 1. Delegate (prefer in-game captain/delegate nickname from roster).
@@ -575,20 +638,29 @@ async function upsertTeam(db: Client, tournamentId: string, team: PesertaTeamFil
     });
   }
 
-  // 3. Players — upsert by (tournament_id, nickname_nfc) or (tournament_id, game_uid).
-  let playerCount = 0;
+  // 3a. Resolve each player before mutating slots (prefer game_uid over nickname_nfc).
+  const resolvedPlayers: Array<{
+    player: PesertaPlayerRow;
+    nicknameNfc: string;
+    existingId: string | null;
+  }> = [];
   for (const p of team.players) {
     const nicknameNfc = p.nickname.normalize('NFC');
-    const existingRes = p.uid
+    let existingRes = p.uid
       ? await db.execute({
-          sql: `SELECT id, team_id FROM players WHERE tournament_id = ? AND (nickname_nfc = ? OR game_uid = ?) LIMIT 1`,
-          args: [tournamentId, nicknameNfc, p.uid],
+          sql: `SELECT id, team_id FROM players WHERE tournament_id = ? AND game_uid = ? LIMIT 1`,
+          args: [tournamentId, p.uid],
         })
-      : await db.execute({
-          sql: `SELECT id, team_id FROM players WHERE tournament_id = ? AND nickname_nfc = ? LIMIT 1`,
-          args: [tournamentId, nicknameNfc],
-        });
+      : { rows: [] as Array<Record<string, unknown>> };
 
+    if (existingRes.rows.length === 0) {
+      existingRes = await db.execute({
+        sql: `SELECT id, team_id FROM players WHERE tournament_id = ? AND nickname_nfc = ? LIMIT 1`,
+        args: [tournamentId, nicknameNfc],
+      });
+    }
+
+    let existingId: string | null = null;
     if (existingRes.rows.length > 0) {
       const row = existingRes.rows[0] as Record<string, unknown>;
       const existingTeamId = String(row.team_id);
@@ -602,10 +674,29 @@ async function upsertTeam(db: Client, tournamentId: string, team: PesertaTeamFil
           `${team.fileName}: pemain "${p.nickname}" sudah terdaftar di tim ${otherTeamName}. 1 pemain hanya boleh membela 1 tim.`
         );
       }
+      existingId = String(row.id);
+    }
+
+    resolvedPlayers.push({ player: p, nicknameNfc, existingId });
+  }
+
+  // 3b. Mark all existing active players of this team as REPLACED within the
+  // transaction before activating/inserting the current roster. Removed players
+  // remain REPLACED (preserving stats), while retained players moving/swapping
+  // slots will not collide with idx_players_active_team_slot.
+  await db.execute({
+    sql: `UPDATE players SET status = 'REPLACED', updated_at = ? WHERE team_id = ? AND status != 'REPLACED'`,
+    args: [now, teamId],
+  });
+
+  // 3c. Activate existing rows or insert new players into their target slots.
+  let playerCount = 0;
+  for (const { player: p, nicknameNfc, existingId } of resolvedPlayers) {
+    if (existingId) {
       await db.execute({
         sql: `UPDATE players SET team_id = ?, nickname_raw = ?, nickname_nfc = ?, nickname_search_key = ?, position = ?, roster_slot = ?, roster_type = ?, game_uid = ?, status = 'ACTIVE', updated_at = ?
               WHERE id = ?`,
-        args: [teamId, p.nickname, nicknameNfc, nicknameSearchKey(p.nickname), p.position, p.slot, p.rosterType, p.uid, now, String(row.id)],
+        args: [teamId, p.nickname, nicknameNfc, nicknameSearchKey(p.nickname), p.position, p.slot, p.rosterType, p.uid, now, existingId],
       });
     } else {
       await db.execute({
@@ -698,42 +789,63 @@ export async function syncPesertaDir(
     };
   }
 
-  // 3. Resolve target tournament.
-  let tournamentId = '';
-  let tournamentName = options?.tournamentName || 'AVOID CITY TOURNAMENT S1';
-  let createdTournament = false;
-  if (options?.tournamentName) {
-    const existing = await db.execute({
-      sql: 'SELECT id FROM tournaments WHERE LOWER(name) = LOWER(?) ORDER BY created_at DESC LIMIT 1',
-      args: [options.tournamentName],
-    });
-    if (existing.rows.length > 0) {
-      tournamentId = String(existing.rows[0].id);
-    }
-  } else {
-    const existing = await db.execute(
-      "SELECT id, name FROM tournaments WHERE status NOT IN ('COMPLETED', 'ARCHIVED') ORDER BY created_at DESC LIMIT 1"
-    );
-    if (existing.rows.length > 0) {
-      tournamentId = String(existing.rows[0].id);
-      tournamentName = String(existing.rows[0].name);
-    }
-  }
+  // 3 & 4. Resolve target tournament and upsert all teams in one atomic write
+  // transaction (with SQLITE_BUSY retry when the bot holds the DB briefly).
+  const { tournamentId, tournamentName, createdTournament, playersSynced } =
+    await withSqliteBusyRetry(async () => {
+      const tx = await db.transaction('write');
+      try {
+        let resolvedTournamentId = '';
+        let resolvedTournamentName = options?.tournamentName || 'AVOID CITY TOURNAMENT S1';
+        let created = false;
+        if (options?.tournamentName) {
+          const existing = await tx.execute({
+            sql: 'SELECT id FROM tournaments WHERE LOWER(name) = LOWER(?) ORDER BY created_at DESC LIMIT 1',
+            args: [options.tournamentName],
+          });
+          if (existing.rows.length > 0) {
+            resolvedTournamentId = String(existing.rows[0].id);
+          }
+        } else {
+          const existing = await tx.execute(
+            "SELECT id, name FROM tournaments WHERE status NOT IN ('COMPLETED', 'ARCHIVED') ORDER BY created_at DESC LIMIT 1"
+          );
+          if (existing.rows.length > 0) {
+            resolvedTournamentId = String(existing.rows[0].id);
+            resolvedTournamentName = String(existing.rows[0].name);
+          }
+        }
 
-  if (!tournamentId) {
-    const tournament = await createTournament(db, {
-      name: tournamentName,
-      format: 'AVOID_CITY',
-    });
-    tournamentId = tournament.id;
-    createdTournament = true;
-  }
+        if (!resolvedTournamentId) {
+          const tournament = await createTournament(tx as unknown as Client, {
+            name: resolvedTournamentName,
+            format: 'AVOID_CITY',
+          });
+          resolvedTournamentId = tournament.id;
+          created = true;
+        }
 
-  // 4. Upsert teams (sequential; libsql in-memory is a single connection).
-  let playersSynced = 0;
-  for (const team of teams) {
-    playersSynced += await upsertTeam(db, tournamentId, team);
-  }
+        let totalPlayers = 0;
+        for (const team of teams) {
+          totalPlayers += await upsertTeam(tx, resolvedTournamentId, team);
+        }
+
+        await tx.commit();
+        return {
+          tournamentId: resolvedTournamentId,
+          tournamentName: resolvedTournamentName,
+          createdTournament: created,
+          playersSynced: totalPlayers,
+        };
+      } catch (err) {
+        try {
+          await tx.rollback();
+        } catch {
+          // Ignore rollback error if transaction was already closed by SQLite.
+        }
+        throw err;
+      }
+    });
 
   return {
     ok: true,
@@ -817,8 +929,10 @@ async function main(): Promise<void> {
     authToken: process.env.TURSO_AUTH_TOKEN,
   });
 
+  await configureSqliteBusyTimeout(db, dbUrl);
+
   try {
-    const migrationResult = await runMigrations(db);
+    const migrationResult = await withSqliteBusyRetry(() => runMigrations(db));
     if (migrationResult.applied.length > 0) {
       console.log(`[DB] Applied ${migrationResult.applied.length} migration(s): ${migrationResult.applied.join(', ')}`);
     }
