@@ -353,3 +353,41 @@
 - Poster TQLA VAPE slot 15 sudah tayang di TikTok, jadi label publik poster 7SB INFERNO digeser 15->16 dan 7SB VENOM 16->17 agar tidak dobel nomor. Slot resmi internal tetap INFERNO 15, VENOM 16, TQLA calon 17 belum lunas.
 - teams.json diperbarui, poster diregenerate dan terinspeksi: TEAM #16/24 INFERNO, TEAM #17/24 VENOM.
 - Kirim gambar ke WA Arya masih gagal Media upload failed on all hosts (gangguan media WA); caption koreksi terkirim teks key 3EB0C00290D066C37ABE52, gambar terlampir di chat Muse.
+
+## 14 Desember 2026, 12.30 WIB — Balasan LV NIGHTMARE nomor kapten
+- LV NIGHTMARE FP protes 12.01 WIB nomor kapten terpotong di !roster; sudah diperbaiki dan terverifikasi tampil lengkap 0895339442669.
+- Balasan terkirim ke grup resmi sebagai reply pesan protes (key 3EB0EB1F3084F5F789F9C6), tanpa menyebut detail teknis.
+
+## 14 Desember 2026, 15.00 WIB — Cek autonomous
+- Grup resmi: aktivitas terakhir sticker 14.23 WIB; bot merespons normal (!roster EVROSHEIM 14.15, !teams 16/24 14.17, !standings/!draw ditolak izin organizer dengan benar 14.22 WIB). Tidak ada pendaftar/bukti bayar/logo/roster revisi/screenshot skor baru sejak cek 12.00 WIB.
+- HELIX (#02/#03): delegasi Gemaa DM 14.41 WIB "Bang, team gw di grup itu lom diganti ya". Verifikasi operator: peserta/02+03, bot !teams/!roster, dan sheet room card sudah memakai nama baru HELIX x TEIL ECLIPSE / HELIX x TEIL MOONBREAKER (update 11 Des), deskripsi grup resmi kosong. Maksud "di grup itu" belum jelas (poster/pengumuman lama/grup lain?), jadi dicatat pending klarifikasi; tidak dikirim balasan autonomous karena di luar whitelist, draft klarifikasi dilaporkan ke Arya.
+- Chat panitia Benned disapu: tidak ada data pendaftaran/roster/logo/bukti bayar baru; kapten 7SB VENOM belum dijawab Benned (terakhir chat 11.57 WIB soal gambar WA) maupun delegasi Venom. Leozeo/TQLA VAPE belum membalas follow-up HTM 09.19 WIB.
+- Sheet room card terverifikasi 15.00 WIB: Data Peserta 16 tim lunas + TQLA VAPE baris 17 UID kapten 12299750 (calon, HTM belum lunas), UID kapten 7SB VENOM masih kosong; Data Panitia Arya/Benned/Ardhi/Riko/Siky.
+- Pending terbuka: kapten 7SB VENOM (nickname+UID), HTM TQLA VAPE Rp12.000, klarifikasi maksud delegasi HELIX. Tidak ada pengiriman WA autonomous run ini; total hari ini tetap 2/6, grup 0/2.
+
+## 14 Desember 2026, 16.16 WIB — Klarifikasi HELIX ke Gemaa
+- Atas approval Arya, draft klarifikasi terkirim ke Helix FP Gemaa (188111095070926@lid) sebagai Arya via waprib, key 3EB09F2EAA89D8928977B4. Isi: tanya bagian mana yang belum keganti, data panitia/bot sudah HELIX x TEIL ECLIPSE dan HELIX x TEIL MOONBREAKER, minta screenshot. Menunggu balasan Gemaa.
+
+## 14 Desember 2026, 16.45 WIB — TQLA VAPE lunas, resmi slot 17
+- Leozeo mengirim bukti ShopeePay Rp12.000 Berhasil, merchant Arya, 14 Des 2026 16.41 WIB, setelah QRIS dikirim Arya 16.02 WIB. Terverifikasi operator dari gambar arsip.
+- TQLA VAPE diinput resmi slot #17, kapten TQL | Mikk 12299750, roster 8 pemain bebas duplikat UID. Total 17/24 tim lunas. Sheet room card baris 17 sudah ada nama + UID kapten.
+- Ack pembayaran ke Leozeo terkirim 14 Des 2026 (key 3EB098E63E24ED3107F57C): TQLA VAPE resmi slot 17, TM 15 Des 20.00 WIB.
+- Saran jadwal Legacy berurutan MD2-MD7 terkirim ke grup LEGACY CUP atas instruksi Arya, 8 bubble terpisah (keys 3EB031C9D464AAA0F2269A, 3EB01B0B9BA979B460CDE1, 3EB09DDE91176C3BBD49AF, 3EB0E89FDFC1F71889D9BB, 3EB025C960FAEF299139A6, 3EB0CBEBA4957BD9D0D603, 3EB07FB9119F06AA859CB7, 3EB03F14CFE3B06B8BFE03).
+
+## 14 Desember 2026, 16.55 WIB — Revisi roster HELIX x TEIL ECLIPSE
+- Gemaa mengirim data final 2 tim HELIX. ECLIPSE slot 5: XDoels (10012758) diganti Akewww (16219433), bebas duplikat. MOONBREAKER tidak berubah. File peserta diperbarui, sync berhasil 17 tim/140 pemain, ack terkirim ke Gemaa.
+
+## 14 Desember 2026, 18.00 WIB — Cek autonomous
+- Grup resmi: hanya !roster HELIX X TEIL MOONBREAKER 17.30 WIB, bot menjawab normal. Tidak ada pendaftar/bukti bayar/logo/roster revisi/screenshot skor baru sejak cek 15.00 WIB selain yang sudah ditangani manual (klarifikasi HELIX 16.16, TQLA VAPE lunas slot 17 pukul 16.41, revisi roster HELIX ECLIPSE 16.55, sync 17 tim/140 pemain).
+- Chat panitia Benned disapu: tidak ada pesan/data pendaftaran baru sejak 15.00 WIB. Delegasi 7SB VENOM juga belum membalas soal kapten; reminder tidak diulang hari ini (terakhir 11.08 WIB, maks 1x/24 jam).
+- Sheet room card terverifikasi 18.01 WIB: Data Peserta 17 tim lunas, UID kapten terisi 16/17 (7SB VENOM kosong pending), TQLA VAPE baris 17 UID 12299750; Data Panitia Arya/Benned/Ardhi/Riko/Siky.
+- avoidcity-bot online; DB 17 tim, 140 pemain ACTIVE.
+- Pending terbuka: kapten 7SB VENOM (nickname+UID) untuk sheet final H-1 15 Des malam; kabari Ferdiansyah saat itu perlu approval Arya. Close reg 15 Des 18.00 WIB, TM/drawing 20.00 WIB.
+- Tidak ada pengiriman WA autonomous run ini; total hari ini tetap 2/6, grup 0/2.
+
+## 14 Desember 2026, 18.26 WIB — Poster 7SB terkirim ke WA Arya
+- Percobaan kirim ulang sore ini sesuai janji 11.57 WIB: upload media WhatsApp sudah normal lagi. Poster Welcome 7SB INFERNO label TikTok #16 terkirim ke WA pribadi Arya 18.26 WIB, key 3EB094B537D59240EC6E0F, caption singkat "Poster 7SB INFERNO #16". Poster 7SB VENOM label TikTok #17 terkirim 18.26 WIB, key 3EB036C3EFD118C573AF6F, caption singkat "Poster 7SB VENOM #17". Terverifikasi di arsip chat WA Arya (2 pesan IMAGE). Caption TikTok panjang tidak dikirim ulang karena sudah terkirim sebagai teks siang tadi. Slot resmi internal tetap INFERNO 15, VENOM 16.
+
+## 14 Desember 2026, 18.30 WIB — Pasal tambahan rulebook
+- Atas instruksi Arya, RULESBOOK.md ditambah pasal yang kurang dari perbandingan template Geromball buku panduan Flash Peak: (1) Distribusi Hadiah di Bab 1 — prizepool ke kapten tim juara maks 14 hari kerja, pembagian internal urusan tim, bukti transfer disimpan untuk laporan; (2) Bab 3 poin 4 Tim Aliansi/Divisi — satu komunitas boleh lebih dari satu tim/divisi, pemain dilarang membela dua tim, UID tidak boleh dobel; (3) Bab 3 poin 5 Pergantian Pemain — hanya dari roster terdaftar tim itu sendiri, termasuk larangan pinjam pemain divisi sama; (4) Bab 3 poin 6 Anti-Cheat & Joki — cheat/modifikasi/joki/UID tidak terdaftar: DQ langsung, hadiah ditahan, banned turnamen Flash Peak berikutnya; (5) Bab 5 poin 1 Posisi Room — tim kiri/atas jadwal host sekaligus sisi kiri room, first ball acak sistem.
+- Belum diumumkan ke peserta; pengumuman menyusul keputusan Arya.

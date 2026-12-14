@@ -12,6 +12,7 @@
   * 🥇 **Juara 1:** Rp 150.000
   * 🥈 **Juara 2:** Rp 90.000
   * 🥉 **Juara 3:** Rp 60.000
+* **Distribusi Hadiah:** Prizepool dikirimkan kepada **kapten tim juara** maksimal **14 hari kerja** setelah turnamen selesai. Pembagian hadiah di internal tim menjadi urusan masing-masing tim. Bukti transfer hadiah disimpan oleh panitia untuk keperluan laporan resmi turnamen.
 * **Kontak Resmi Panitia:** WA `0895-0563-0895` (Arya)
 
 ---
@@ -31,6 +32,9 @@
 1. **Susunan Roster:** Setiap tim terdiri dari **5 Pemain Inti + Maksimal 4 Pemain Cadangan** (total maks. 9 pemain).
 2. **Keabsahan UID:** Tim wajib memainkan pemain sesuai **Nickname & UID** yang telah didaftarkan sebelum Close Reg/TM. Memainkan pemain joki/UID tidak terdaftar akan langsung dijatuhi **DISKUALIFIKASI**.
 3. **Hero/Karakter:** **DILARANG** menggunakan hero/karakter yang sama (kembar) dalam 1 tim pada saat pertandingan berlangsung.
+4. **Tim Aliansi/Divisi:** Satu komunitas/aliansi diperbolehkan mendaftarkan lebih dari satu tim/divisi. Namun, setiap pemain **DILARANG membela lebih dari satu tim** selama turnamen berlangsung dan **UID pemain tidak boleh dobel** antar tim. Apabila ditemukan UID yang sama terdaftar di dua tim, pemain tersebut hanya diakui pada tim yang pertama kali mendaftarkannya, kecuali ada konfirmasi tertulis kepada panitia sebelum Close Registration.
+5. **Pergantian Pemain:** Pergantian pemain inti dengan pemain cadangan **hanya boleh dilakukan dari roster yang telah terdaftar** pada tim tersebut. Dilarang meminjam atau memainkan pemain dari tim lain, termasuk dari tim divisi/aliansi yang sama.
+6. **Anti-Cheat & Joki:** **DILARANG** menggunakan segala bentuk *cheat*, modifikasi aplikasi, maupun cara curang lain untuk memengaruhi hasil pertandingan, termasuk memainkan joki atau UID yang tidak terdaftar. Pelanggaran terhadap ketentuan ini dikenai **DISKUALIFIKASI langsung**, hadiah (apabila ada) **ditahan**, serta pemain/tim yang bersangkutan **dilarang mengikuti turnamen Flash Peak berikutnya** yang diselenggarakan panitia.
 
 ---
 
@@ -71,6 +75,7 @@
 1. **Pembuatan Room:**
    * **Babak 24, 12, & 6 Besar:** Tim yang berada di posisi kiri/atas pada jadwal bertindak sebagai **Host Room** (atau sesuai kesepakatan kedua tim jika host utama terkendala kartu room).
    * **Babak Semifinal & Final:** Room dibuat oleh **Host/Streamer** panitia.
+   * **Posisi Room:** Tim yang berada di posisi kiri/atas pada jadwal bertindak sebagai **Host Room sekaligus menempati sisi kiri room**, sedangkan tim lawan menempati sisi kanan room. *First ball* (bola pertama) ditentukan secara **acak oleh sistem game**.
 2. **Jendela & Toleransi Keterlambatan (WO):**
    * Jendela tanding & klaim WO dibuka pukul **19.00 – 22.00 WIB**. Tim diberikan waktu persiapan maksimal **5 MENIT** sejak dipanggil oleh panitia atau sejak waktu tanding yang disepakati dimulai.
    * Jika salah satu tim tidak hadir atau belum lengkap melebihi 5 menit tanpa konfirmasi sah, tim lawan berhak mengklaim **Walkover (WO)** (wajib melampirkan bukti screenshot lobi/room + chat pemanggilan). Tim pemenang WO tercatat menang dengan skor **3 - 0**.
