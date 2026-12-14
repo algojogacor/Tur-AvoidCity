@@ -8,6 +8,7 @@ import { runMigrations } from '../../src/db/migrate.js';
 import {
   parsePesertaMarkdown,
   normalizePhone,
+  extractAddresses,
   syncPesertaDir,
   validatePesertaTeams,
   withSqliteBusyRetry,
@@ -618,5 +619,68 @@ describe('syncPesertaDir database sync (idempotent, history-safe)', () => {
     );
     expect(helperVal).toBe('ok');
     expect(helperCalls).toBe(2);
+  });
+
+  it('extracts long grouped Indonesian numbers whole, never truncated', () => {
+    // 14-15 digit numbers grouped with a 5-digit last group (LV NIGHTMARE /
+    // REVENGER BUTTERFLY captain numbers) used to match only partially.
+    expect(extractAddresses('+62 895-3394-42669')).toEqual(['62895339442669']);
+    expect(extractAddresses('+62 882-0102-19983')).toEqual(['62882010219983']);
+    expect(extractAddresses('0895339442669')).toEqual(['62895339442669']);
+    expect(extractAddresses('62882010219983')).toEqual(['62882010219983']);
+    expect(extractAddresses('+62 812-0000-0001')).toEqual(['6281200000001']);
+    // UIDs and other non-WA numbers are not captured.
+    expect(extractAddresses('UID 14768450, HTM Rp 12.000')).toEqual([]);
+  });
+
+  it('repairs truncated primary identities left by the old phone regex', async () => {
+    const longMd = SIX_COLUMN_MD.replace(/\+62 812-0000-0002/g, '+62 895-3394-42669')
+      .replace(/081200000002/g, '0895339442669')
+      .replace(/6281200000002/g, '62895339442669');
+    writePesertaFile('01_example_team.md', longMd);
+    const first = await syncPesertaDir(db, pesertaDir);
+    expect(first.ok).toBe(true);
+
+    // Simulate the old bug: truncated prefix row exists and is primary, plus
+    // a stale delegate no peserta file references with the same damage.
+    const now = new Date().toISOString();
+    const delegate = await db.execute('SELECT delegate_id FROM teams LIMIT 1');
+    const delegateId = String(delegate.rows[0].delegate_id);
+    await db.execute({
+      sql: 'UPDATE whatsapp_identities SET is_primary = 0 WHERE delegate_id = ?',
+      args: [delegateId],
+    });
+    await db.execute({
+      sql: `INSERT INTO whatsapp_identities (id, delegate_id, raw_address, address_type, is_primary, verified_at, source_chat_id, created_at)
+            VALUES (?, ?, '628953394@s.whatsapp.net', 'JID', 1, NULL, NULL, ?)`,
+      args: [randomUUID(), delegateId, now],
+    });
+    const staleId = randomUUID();
+    await db.execute({
+      sql: 'INSERT INTO delegates (id, display_name, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+      args: [staleId, 'Stale Captain', 'ACTIVE', now, now],
+    });
+    for (const [addr, primary] of [
+      ['628953344@s.whatsapp.net', 1],
+      ['62895334441843@s.whatsapp.net', 0],
+    ] as const) {
+      await db.execute({
+        sql: `INSERT INTO whatsapp_identities (id, delegate_id, raw_address, address_type, is_primary, verified_at, source_chat_id, created_at)
+              VALUES (?, ?, ?, 'JID', ?, NULL, NULL, ?)`,
+        args: [randomUUID(), staleId, addr, primary, now],
+      });
+    }
+
+    const second = await syncPesertaDir(db, pesertaDir);
+    expect(second.ok).toBe(true);
+
+    const primaries = await db.execute(
+      'SELECT raw_address FROM whatsapp_identities WHERE is_primary = 1 ORDER BY raw_address'
+    );
+    const addrs = primaries.rows.map((r) => String((r as Record<string, unknown>).raw_address));
+    expect(addrs).toContain('62895339442669@s.whatsapp.net');
+    expect(addrs).toContain('62895334441843@s.whatsapp.net');
+    expect(addrs).not.toContain('628953394@s.whatsapp.net');
+    expect(addrs).not.toContain('628953344@s.whatsapp.net');
   });
 });

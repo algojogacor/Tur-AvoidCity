@@ -116,9 +116,12 @@ export function extractAddresses(value: string): string[] {
   const lids = value.match(/\d{7,}@lid/gi) || [];
   found.push(...lids);
 
-  // Phones: +62xxx / 62xxx / 08xxx with optional spaces & dashes. Digit
-  // boundaries on both sides prevent partial matches inside longer numbers.
-  const phones = value.match(/(?<!\d)(?:\+62|62|0)[\s-]?8\d{1,4}(?:[\s-]?\d{3,4}){1,3}(?!\d)/g) || [];
+  // Phones: +62xxx / 62xxx / 08xxx with optional spaces & dashes. The digit
+  // run is matched maximally (grouped forms like +62 895-3394-42669 have a
+  // 5-digit last group) and the trailing boundary also rejects a following
+  // separator+digit, so a long number can never match only partially.
+  const phones =
+    value.match(/(?<!\d)(?:\+62|62|0)[\s-]?8(?:[\s-]?\d){6,13}(?!\d)(?![\s-]\d)/g) || [];
   for (const p of phones) {
     const normalized = normalizePhone(p);
     if (normalized) found.push(normalized);
@@ -217,7 +220,11 @@ export function parsePesertaMarkdown(content: string, fileName = 'peserta.md'): 
         delegateName = cleaned;
       }
       delegateRawAddresses.push(...extractAddresses(value));
-    } else if (key === 'nomor whatsapp kapten') {
+    } else if (
+      key === 'nomor whatsapp kapten' ||
+      key === 'nomor whatsapp kapten/delegasi' ||
+      key === 'nomor whatsapp kapten / delegasi'
+    ) {
       // Value may embed inline annotations: "+62 812-0000-0001 (`0812...`, LID: `...@lid`)".
       const extracted = extractAddresses(value);
       captainWhatsapp = extracted.find((a) => !a.endsWith('@lid')) || extracted[0] || null;
@@ -560,6 +567,65 @@ async function attachIdentities(db: DbExecutor, delegateId: string, addresses: s
       args: [randomUUID(), delegateId, address, addressType(address), idx === 0 ? 1 : 0, now],
     });
   }
+  // Re-assert the primary identity on every sync: older syncs could leave a
+  // truncated number (prefix of the full one) as primary. Demote the rest of
+  // this delegate's identities; rows are kept as aliases, never deleted.
+  const primary = sorted[0];
+  if (primary) {
+    const owned = await db.execute({
+      sql: 'SELECT id FROM whatsapp_identities WHERE delegate_id = ? AND raw_address = ? LIMIT 1',
+      args: [delegateId, primary],
+    });
+    if (owned.rows.length > 0) {
+      await db.execute({
+        sql: 'UPDATE whatsapp_identities SET is_primary = 0 WHERE delegate_id = ?',
+        args: [delegateId],
+      });
+      await db.execute({
+        sql: 'UPDATE whatsapp_identities SET is_primary = 1 WHERE id = ?',
+        args: [String((owned.rows[0] as Record<string, unknown>).id)],
+      });
+    }
+  }
+}
+
+/**
+ * Repairs primary identities truncated by the old phone regex: when a
+ * delegate's primary JID digits are a strict prefix of a longer JID owned by
+ * the same delegate, the longer (full) number becomes primary and the
+ * truncated row is demoted to an alias (kept, never deleted). Covers stale
+ * delegate rows that no current peserta file references anymore.
+ */
+async function repairTruncatedPrimaryIdentities(db: DbExecutor): Promise<void> {
+  const res = await db.execute(
+    "SELECT id, delegate_id, raw_address, is_primary FROM whatsapp_identities WHERE address_type = 'JID'"
+  );
+  const byDelegate = new Map<string, { id: string; digits: string; isPrimary: boolean }[]>();
+  for (const row of res.rows) {
+    const r = row as Record<string, unknown>;
+    const digits = String(r.raw_address).replace(/@.*$/, '');
+    if (!/^\d+$/.test(digits)) continue;
+    const list = byDelegate.get(String(r.delegate_id)) || [];
+    list.push({ id: String(r.id), digits, isPrimary: Number(r.is_primary) === 1 });
+    byDelegate.set(String(r.delegate_id), list);
+  }
+  for (const [delegateId, identities] of byDelegate) {
+    const truncated = identities.find(
+      (i) => i.isPrimary && identities.some((o) => o.id !== i.id && o.digits.length > i.digits.length && o.digits.startsWith(i.digits))
+    );
+    if (!truncated) continue;
+    const full = identities
+      .filter((o) => o.digits.length > truncated.digits.length && o.digits.startsWith(truncated.digits))
+      .sort((a, b) => b.digits.length - a.digits.length)[0]!;
+    await db.execute({
+      sql: 'UPDATE whatsapp_identities SET is_primary = 0 WHERE delegate_id = ?',
+      args: [delegateId],
+    });
+    await db.execute({
+      sql: 'UPDATE whatsapp_identities SET is_primary = 1 WHERE id = ?',
+      args: [full.id],
+    });
+  }
 }
 
 function nicknameSearchKey(nickname: string): string {
@@ -829,6 +895,7 @@ export async function syncPesertaDir(
         for (const team of teams) {
           totalPlayers += await upsertTeam(tx, resolvedTournamentId, team);
         }
+        await repairTruncatedPrimaryIdentities(tx);
 
         await tx.commit();
         return {
