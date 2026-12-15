@@ -21,8 +21,8 @@
 
 ---
 
-## Roster Anggota (5 / 9 Pemain — 5 inti diterima 13 Des 2026, kiper/cadangan menyusul)
-* **Status Roster:** 5 inti diterima dari Jaw 13 Des 2026, 12.30 WIB (nickname + UID, bebas duplikat UID terhadap tim lain). Nama asli dan posisi pemain belum dikirim. Jaw bertanya kiper/cadangan menyusul boleh atau tidak — belum dijawab; deadline sebelum Close Registration 15 Des 2026, 18.00 WIB.
+## Roster Anggota (6 / 9 Pemain — 5 inti + 1 cadangan)
+* **Status Roster:** 5 inti diterima 13 Des 2026 dan 1 cadangan ditambahkan D 15 Des 2026, 17.35 WIB. Nickname + UID bebas duplikat terhadap tim lain.
 
 | No | Role | Nickname In-Game | UID | Status |
 | :-: | :--- | :--- | :--- | :---: |
@@ -31,7 +31,7 @@
 | 3 | Inti 3 | `"B"` | `10499003` | Diterima 13 Des 2026 |
 | 4 | Inti 4 | `Mas Narji` | `17434315` | Diterima 13 Des 2026 |
 | 5 | Inti 5 | `AMBACOONG` | `17267255` | Diterima 13 Des 2026 |
-| 6 | Cadangan 1 | - | - | - |
+| 6 | Cadangan 1 | `Mas | Kyy` | `10051400` | Diterima 15 Des 2026 |
 | 7 | Cadangan 2 | - | - | - |
 | 8 | Cadangan 3 | - | - | - |
 | 9 | Cadangan 4 | - | - | - |
@@ -45,3 +45,5 @@
 * **2026-12-13 18.42-18.51 WIB:** Perwakilan pengganti/kapten `D` (+62 858-6406-3821) mengirim formulir 5 inti yang sama persis dengan roster dari Jaw 12.30 WIB + logo tim yang sama. Arya menegaskan posisi pemain tidak penting/tidak diurus. Balasan terkirim sebagai Arya 18.51 WIB (key 3EB0DDB89D3AEDA5919958): data 5 inti + logo diterima, kiper/cadangan boleh menyusul sebelum close reg 15 Des 2026 18.00 WIB, perwakilan mohon bergabung ke grup peserta.
 
 * **2026-12-13 19.44-21.22 WIB:** D menyampaikan belum masuk grup peserta. Atas instruksi Arya, link invite grup resmi dikirim ke D 21.22 WIB (key 3EB0E58ED0608742121417); D terkonfirmasi bergabung grup resmi 21.26 WIB (event sistem grup). Nomor D sama dengan nomor WA kapten D'rogue di formulir, jadi D kemungkinan kapten sekaligus perwakilan pengganti.
+
+* **2026-12-15 17.35 WIB:** D menambahkan 1 cadangan `Mas | Kyy` UID `10051400` dengan screenshot profil. UID bebas duplikat, roster menjadi 6 pemain, sync dijalankan, ack dikirim ke D.
