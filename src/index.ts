@@ -76,6 +76,7 @@ import {
   type AwardsCalculationOptions,
 } from './stats/awards.js';
 import { isAvoidCityMode } from './competition/avoid-city.js';
+import { publishLatestAvoidCityBracketSafe } from './competition/avoid-city-bracket-image.js';
 import { registerTournamentCommands } from './application/tournament-commands.js';
 import { registerAiNativeCommands } from './application/ai-native-commands.js';
 import type { EngagementService } from './application/engagement.js';
@@ -135,6 +136,7 @@ export interface InboundHandlingResult {
   replyText?: string;
   error?: string;
   mentions?: string[];
+  postReply?: () => Promise<void>;
 }
 
 export type { ProcessedBatchResult };
@@ -411,6 +413,7 @@ export class FlashPeakApp {
           type: 'COMMAND',
           replyText: koRes.replyText,
           mentions: koRes.mentions,
+          postReply: koRes.postReply,
         };
       }
     }
@@ -456,6 +459,7 @@ export class FlashPeakApp {
           type: 'COMMAND',
           commandResult: commandResult || undefined,
           replyText: commandResult?.responseText,
+          postReply: commandResult?.postReply,
         };
       }
 
@@ -798,6 +802,17 @@ export class FlashPeakApp {
           handled: true,
           type: 'COMMAND',
           replyText: confirmRes.success ? confirmRes.replyText : confirmRes.error,
+          postReply:
+            confirmRes.success && this.sender
+              ? async () => {
+                  await publishLatestAvoidCityBracketSafe({
+                    db: this.db,
+                    sender: this.sender,
+                    chatId: message.chat_id,
+                    trigger: 'RESULT_UPDATE',
+                  });
+                }
+              : undefined,
         };
       }
 
@@ -1000,7 +1015,7 @@ export class FlashPeakApp {
     mediaBuffer: Buffer | null | undefined,
     explicitFixtureId?: string,
     autoRouted = false
-  ): Promise<{ handled: boolean; replyText?: string; mentions?: string[] }> {
+  ): Promise<{ handled: boolean; replyText?: string; mentions?: string[]; postReply?: () => Promise<void> }> {
     const caption = (message.caption || message.text_body || '').trim();
     const normCaption = caption.toLowerCase();
 
@@ -1517,7 +1532,26 @@ export class FlashPeakApp {
         }
       }
 
-      return { handled: true, replyText: lines.join('\n') };
+      const shouldPublishBracket =
+        outcome.status === 'SERIES_COMPLETE' ||
+        (outcome.status === 'GAME_APPLIED' && !outcome.seriesOutcome?.is_replay_required);
+
+      return {
+        handled: true,
+        replyText: lines.join('\n'),
+        postReply:
+          shouldPublishBracket && this.sender
+            ? async () => {
+                await publishLatestAvoidCityBracketSafe({
+                  db: this.db,
+                  sender: this.sender,
+                  chatId: message.chat_id,
+                  tournamentId: ctxInfo.tournamentId,
+                  trigger: 'RESULT_UPDATE',
+                });
+              }
+            : undefined,
+      };
     } catch (err: any) {
       return {
         handled: true,

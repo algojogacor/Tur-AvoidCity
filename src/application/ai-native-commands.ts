@@ -21,6 +21,7 @@ import type { CommandContext } from '../whatsapp/types.js';
 import type { Client } from '@libsql/client';
 import type { ProviderRouter } from '../ai/router.js';
 import type { WhatsAppSender } from '../whatsapp/sender.js';
+import { publishLatestAvoidCityBracketSafe } from '../competition/avoid-city-bracket-image.js';
 import { OmakPeakService } from './omak-peak.js';
 import { AgentPlannerService } from './agent-planner.js';
 import { buildDefaultAgentActionCatalog } from './agent-actions.js';
@@ -143,7 +144,21 @@ export function registerAiNativeCommands(
         };
       }
       const res = await agent.confirmAndExecute(code, ctx.message.sender_raw_address);
-      return { success: res.success, responseText: res.responseText };
+      return {
+        success: res.success,
+        responseText: res.responseText,
+        postReply:
+          res.success && deps.sender
+            ? async () => {
+                await publishLatestAvoidCityBracketSafe({
+                  db: deps.db,
+                  sender: deps.sender,
+                  chatId: ctx.message.chat_id,
+                  trigger: 'RESULT_UPDATE',
+                });
+              }
+            : undefined,
+      };
     },
   });
 

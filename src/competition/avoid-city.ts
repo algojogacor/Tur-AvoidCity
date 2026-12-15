@@ -273,6 +273,7 @@ export interface PrepareAvoidCityDrawResult {
   drawId: UUID;
   result: AvoidCityBracketDraw;
   createdFixtures: number;
+  alreadyDrawn: boolean;
 }
 
 /**
@@ -293,7 +294,7 @@ export async function prepareAvoidCity24Besar(
   const existing = await getAvoidCityMetaRow(db, tournamentId, AVOID_CITY_META_ALGORITHMS.BESAR_24);
   if (existing) {
     const result = JSON.parse(existing.result_json) as AvoidCityBracketDraw;
-    return { drawId: existing.id, result, createdFixtures: 0 };
+    return { drawId: existing.id, result, createdFixtures: 0, alreadyDrawn: true };
   }
 
   // Fetch verified teams
@@ -413,6 +414,7 @@ export async function prepareAvoidCity24Besar(
     drawId,
     result,
     createdFixtures: orderIndex,
+    alreadyDrawn: false,
   };
 }
 

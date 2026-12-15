@@ -84,6 +84,8 @@ export interface CommandResult {
   replyToMessage?: boolean;
   error?: string;
   metadata?: Record<string, unknown>;
+  /** Optional side-effect executed right after the text reply is sent. */
+  postReply?: () => Promise<void>;
 }
 
 /**

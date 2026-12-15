@@ -403,6 +403,11 @@ async function main() {
           const mentions = outcome.mentions || (outcome.commandResult?.metadata?.mentions as string[] | undefined);
           await sender.sendQuote(normalized.chat_id, outcome.replyText, msg, { mentions });
         }
+        if (outcome.postReply) {
+          await outcome.postReply().catch((postErr) => {
+            console.error('[AvoidCityBracket] postReply failed:', postErr);
+          });
+        }
       }
     } catch (err) {
       console.error('[WA] Error handling inbound message:', err);

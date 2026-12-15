@@ -19,7 +19,7 @@ import type { Client } from '@libsql/client';
 import { jidNormalizedUser } from '@whiskeysockets/baileys';
 import { distance } from 'fastest-levenshtein';
 import type { CommandRouter } from '../whatsapp/router.js';
-import type { CommandContext } from '../whatsapp/types.js';
+import type { CommandContext, CommandResult } from '../whatsapp/types.js';
 import type { WhatsAppSender } from '../whatsapp/sender.js';
 import type { IdentityResolver } from '../identity/resolver.js';
 import type { OnboardingService } from '../identity/onboarding.js';
@@ -43,6 +43,13 @@ import {
   type AvoidCityBracketDraw,
   type AvoidCityMatchSlot,
 } from '../competition/avoid-city.js';
+import {
+  buildAvoidCityBracketRenderData,
+  findLatestAvoidCityTournamentId,
+  publishAvoidCityBracketIfChanged,
+  publishLatestAvoidCityBracketSafe,
+  renderAvoidCityBracketPng,
+} from '../competition/avoid-city-bracket-image.js';
 import {
   recordSeriesGameResult,
   getSeriesByFixture,
@@ -1012,6 +1019,90 @@ export function registerTournamentCommands(
   // !bagan — Avoid City bracket viewer (24 Besar / 12 Besar trees, Mini-Grup
   // standings, and the SF / 3rd Place / Grand Final tree per §5.C & §5.F).
   // =========================================================================
+  const handleBracketImageCommand = async (ctx: CommandContext): Promise<CommandResult> => {
+    const tId = await findLatestAvoidCityTournamentId(db);
+    if (!tId) {
+      return {
+        success: false,
+        responseText: '⚠️ Turnamen Avoid City aktif tidak ditemukan.',
+      };
+    }
+
+    const built = await buildAvoidCityBracketRenderData(db, tId, {
+      trigger: 'MANUAL_COMMAND',
+    });
+    if (!built) {
+      return {
+        success: false,
+        responseText: '⚠️ Bracket gambar belum tersedia. Jalankan *!draw* terlebih dahulu.',
+      };
+    }
+
+    if (deps.sender) {
+      const pubRes = await publishAvoidCityBracketIfChanged({
+        db,
+        sender: deps.sender,
+        chatId: ctx.message.chat_id,
+        tournamentId: tId,
+        trigger: 'MANUAL_COMMAND',
+        force: true,
+        throwOnError: false,
+      });
+      if (pubRes.published) {
+        return {
+          success: true,
+          metadata: {
+            bracketStateHash: pubRes.stateHash,
+            bracketPngSize: pubRes.pngBuffer?.length ?? 0,
+            bracketImageSent: true,
+          },
+        };
+      }
+      return {
+        success: false,
+        responseText: '⚠️ Gagal membuat/mengirim gambar bracket saat ini. Gunakan *!bagan* untuk melihat bagan teks.',
+        error: pubRes.error,
+      };
+    }
+
+    try {
+      const pngBuffer = await renderAvoidCityBracketPng(built.renderData);
+      return {
+        success: true,
+        responseText: built.caption,
+        metadata: {
+          bracketStateHash: built.stateHash,
+          bracketPngSize: pngBuffer.length,
+          bracketImageBuffer: pngBuffer,
+        },
+      };
+    } catch (err) {
+      return {
+        success: false,
+        responseText: '⚠️ Gagal merender gambar bracket saat ini. Gunakan *!bagan* untuk melihat bagan teks.',
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  };
+
+  router.registerCommand({
+    command: 'bracket',
+    requiredRole: 'ANY',
+    allowedInDm: true,
+    allowedInGroup: true,
+    description: 'Mengirim gambar bracket resmi terbaru Avoid City Tournament S1 tanpa draw ulang',
+    handler: handleBracketImageCommand,
+  });
+
+  router.registerCommand({
+    command: 'bagangambar',
+    requiredRole: 'ANY',
+    allowedInDm: true,
+    allowedInGroup: true,
+    description: 'Alias untuk !bracket (gambar bracket resmi Avoid City)',
+    handler: handleBracketImageCommand,
+  });
+
   router.registerCommand({
     command: 'bagan',
     requiredRole: 'ANY',
@@ -1019,6 +1110,9 @@ export function registerTournamentCommands(
     allowedInGroup: true,
     description: 'Melihat bagan bracket Avoid City (24/12 Besar, Mini-Grup, Semifinal & Final) beserta status live',
     handler: async (ctx: CommandContext) => {
+      if ((ctx.args[0] || '').trim().toLowerCase() === 'gambar') {
+        return handleBracketImageCommand(ctx);
+      }
       const tRes = await db.execute(`
         SELECT id, name, config_json FROM tournaments
         WHERE status NOT IN ('COMPLETED', 'ARCHIVED') OR status = 'COMPLETED'
@@ -1274,7 +1368,22 @@ export function registerTournamentCommands(
 
       const resolvedBy = ctx.message.sender_raw_address || 'ORGANIZER';
       const result = await resolveMiniGroupTie(db, tournamentId, groupToken, orderedTeamIds, resolvedBy);
-      return { success: result.success, responseText: result.message };
+      return {
+        success: result.success,
+        responseText: result.message,
+        postReply:
+          result.success && deps.sender
+            ? async () => {
+                await publishAvoidCityBracketIfChanged({
+                  db,
+                  sender: deps.sender,
+                  chatId: ctx.message.chat_id,
+                  tournamentId,
+                  trigger: 'TIEBREAK',
+                });
+              }
+            : undefined,
+      };
     },
   });
 
@@ -1571,7 +1680,21 @@ export function registerTournamentCommands(
         'APPROVE',
         ctx.isOrganizer
       );
-      return { success: outcome.isLocked, responseText: outcome.message };
+      return {
+        success: outcome.isLocked,
+        responseText: outcome.message,
+        postReply:
+          outcome.isLocked && deps.sender
+            ? async () => {
+                await publishLatestAvoidCityBracketSafe({
+                  db,
+                  sender: deps.sender,
+                  chatId: ctx.message.chat_id,
+                  trigger: 'RESULT_UPDATE',
+                });
+              }
+            : undefined,
+      };
     },
   });
 
@@ -1702,7 +1825,7 @@ export function registerTournamentCommands(
       const tournamentConfig = formatRes.rows.length > 0 ? String((formatRes.rows[0] as Record<string, unknown>).config_json ?? '') : '';
       if (tournamentConfig.includes('"format":"AVOID_CITY"') || tournamentConfig.includes('"format": "AVOID_CITY"')) {
         try {
-          const { result: drawResult, createdFixtures } = await prepareAvoidCity24Besar(db, tournamentId);
+          const { result: drawResult, createdFixtures, alreadyDrawn } = await prepareAvoidCity24Besar(db, tournamentId);
 
           // Progressive reveal announcement (bracket assignment per team).
           if (deps.sender && createdFixtures >= 0) {
@@ -1761,7 +1884,20 @@ export function registerTournamentCommands(
             await deps.sender.sendText(ctx.message.chat_id, bracketTree);
             return {
               success: true,
-              responseText: `✅ Pengundian 24 Besar selesai! ${createdFixtures} pertandingan BO1 dibuat dan diumumkan ke grup.`,
+              responseText: alreadyDrawn
+                ? `ℹ️ Pengundian 24 Besar sudah pernah dilakukan (${drawResult.total_teams} tim). Ketik *!bracket* jika ingin mengirim ulang gambar bracket.`
+                : `✅ Pengundian 24 Besar selesai! ${createdFixtures} pertandingan BO1 dibuat dan diumumkan ke grup.`,
+              postReply: !alreadyDrawn
+                ? async () => {
+                    await publishAvoidCityBracketIfChanged({
+                      db,
+                      sender: deps.sender,
+                      chatId: ctx.message.chat_id,
+                      tournamentId,
+                      trigger: 'DRAW_24',
+                    });
+                  }
+                : undefined,
             };
           }
           return { success: true, responseText: bracketTree };
@@ -2709,7 +2845,20 @@ export function registerTournamentCommands(
       if (!woRes.success) {
         return { success: false, responseText: woRes.error };
       }
-      return { success: true, responseText: woRes.replyText };
+      return {
+        success: true,
+        responseText: woRes.replyText,
+        postReply: deps.sender
+          ? async () => {
+              await publishLatestAvoidCityBracketSafe({
+                db,
+                sender: deps.sender,
+                chatId: ctx.message.chat_id,
+                trigger: 'WALKOVER',
+              });
+            }
+          : undefined,
+      };
     }
 
     // 2. Check Manual Report Pending
@@ -2721,7 +2870,20 @@ export function registerTournamentCommands(
     if (!confirmRes.success) {
       return { success: false, responseText: confirmRes.error };
     }
-    return { success: true, responseText: confirmRes.replyText };
+    return {
+      success: true,
+      responseText: confirmRes.replyText,
+      postReply: deps.sender
+        ? async () => {
+            await publishLatestAvoidCityBracketSafe({
+              db,
+              sender: deps.sender,
+              chatId: ctx.message.chat_id,
+              trigger: 'RESULT_UPDATE',
+            });
+          }
+        : undefined,
+    };
   };
 
   // !batal / !reject / !tolak
@@ -4079,6 +4241,16 @@ export function registerTournamentCommands(
     return {
       success: true,
       responseText: announcement,
+      postReply: deps.sender
+        ? async () => {
+            await publishLatestAvoidCityBracketSafe({
+              db,
+              sender: deps.sender,
+              chatId: ctx.message.chat_id,
+              trigger: 'WALKOVER',
+            });
+          }
+        : undefined,
     };
   };
 
@@ -4200,7 +4372,21 @@ export function registerTournamentCommands(
               `💡 _Tim bertanda *(Host)* membuat room game. Toleransi WO: 5 menit._`,
             ].join('\n');
             announce(msg);
-            return { success: true, responseText: deps.sender ? `✅ ${advance.message}` : msg };
+            return {
+              success: true,
+              responseText: deps.sender ? `✅ ${advance.message}` : msg,
+              postReply: deps.sender
+                ? async () => {
+                    await publishAvoidCityBracketIfChanged({
+                      db,
+                      sender: deps.sender,
+                      chatId: ctx.message.chat_id,
+                      tournamentId,
+                      trigger: 'PHASE_ADVANCE',
+                    });
+                  }
+                : undefined,
+            };
           }
 
           case 'MINI_GROUP_CREATED': {
@@ -4217,7 +4403,21 @@ export function registerTournamentCommands(
               `💡 _Juara & Runner-up tiap grup lolos ke Semifinal. Jadwal: *!schedule* / Klasemen: *!standings*._`,
             ].join('\n');
             announce(msg);
-            return { success: true, responseText: deps.sender ? `✅ ${advance.message}` : msg };
+            return {
+              success: true,
+              responseText: deps.sender ? `✅ ${advance.message}` : msg,
+              postReply: deps.sender
+                ? async () => {
+                    await publishAvoidCityBracketIfChanged({
+                      db,
+                      sender: deps.sender,
+                      chatId: ctx.message.chat_id,
+                      tournamentId,
+                      trigger: 'PHASE_ADVANCE',
+                    });
+                  }
+                : undefined,
+            };
           }
 
           case 'SEMI_FINAL_CREATED': {
@@ -4233,7 +4433,21 @@ export function registerTournamentCommands(
               `💡 _Format BO3 (first to 2 wins); game seri wajib replay. Room dibuat Host/Streamer panitia._`,
             ].join('\n');
             announce(msg);
-            return { success: true, responseText: deps.sender ? `✅ ${advance.message}` : msg };
+            return {
+              success: true,
+              responseText: deps.sender ? `✅ ${advance.message}` : msg,
+              postReply: deps.sender
+                ? async () => {
+                    await publishAvoidCityBracketIfChanged({
+                      db,
+                      sender: deps.sender,
+                      chatId: ctx.message.chat_id,
+                      tournamentId,
+                      trigger: 'PHASE_ADVANCE',
+                    });
+                  }
+                : undefined,
+            };
           }
 
           case 'FINAL_STAGE_CREATED': {
@@ -4248,7 +4462,21 @@ export function registerTournamentCommands(
               `💡 _Format BO3 (First to 2 wins). Room dibuat oleh Host/Streamer panitia._`,
             ].join('\n');
             announce(msg);
-            return { success: true, responseText: deps.sender ? `✅ ${advance.message}` : msg };
+            return {
+              success: true,
+              responseText: deps.sender ? `✅ ${advance.message}` : msg,
+              postReply: deps.sender
+                ? async () => {
+                    await publishAvoidCityBracketIfChanged({
+                      db,
+                      sender: deps.sender,
+                      chatId: ctx.message.chat_id,
+                      tournamentId,
+                      trigger: 'PHASE_ADVANCE',
+                    });
+                  }
+                : undefined,
+            };
           }
 
           case 'COMPLETED': {
@@ -4260,7 +4488,21 @@ export function registerTournamentCommands(
               `💡 _Ketik *!awards* untuk rekap penghargaan individu (Golden Boot, Top Assist, Best Defender, Best GK)._`,
             ].join('\n');
             announce(msg);
-            return { success: true, responseText: deps.sender ? `✅ ${advance.message}` : msg };
+            return {
+              success: true,
+              responseText: deps.sender ? `✅ ${advance.message}` : msg,
+              postReply: deps.sender
+                ? async () => {
+                    await publishAvoidCityBracketIfChanged({
+                      db,
+                      sender: deps.sender,
+                      chatId: ctx.message.chat_id,
+                      tournamentId,
+                      trigger: 'PHASE_ADVANCE',
+                    });
+                  }
+                : undefined,
+            };
           }
         }
       } catch (err: any) {
@@ -5158,6 +5400,17 @@ export function registerTournamentCommands(
           responseText: deps.sender
             ? `✅ Hasil game dicatat${hasPendingThird ? ' (Menunggu Bronze Match selesai untuk penutupan turnamen)' : ' & turnamen selesai'} — Juara: *${winnerName}*!`
             : `${messageText}\n\n${championMsg}`,
+          postReply: deps.sender
+            ? async () => {
+                await publishLatestAvoidCityBracketSafe({
+                  db,
+                  sender: deps.sender,
+                  chatId: ctx.message.chat_id,
+                  tournamentId: String(fixture.tournament_id),
+                  trigger: 'RESULT_UPDATE',
+                });
+              }
+            : undefined,
         };
       }
 
@@ -5186,6 +5439,17 @@ export function registerTournamentCommands(
       return {
         success: true,
         responseText: deps.sender ? `✅ Hasil game ke-${gameNumber} series knockout telah dicatat (koreksi organizer).` : messageText,
+        postReply: deps.sender
+          ? async () => {
+              await publishLatestAvoidCityBracketSafe({
+                db,
+                sender: deps.sender,
+                chatId: ctx.message.chat_id,
+                tournamentId: String(fixture.tournament_id),
+                trigger: 'RESULT_UPDATE',
+              });
+            }
+          : undefined,
       };
     } catch (err: any) {
       return {
@@ -5369,6 +5633,16 @@ export function registerTournamentCommands(
           `📌 Statistik pemain dan finalisasi pertandingan telah diproses seperti lock konsensus biasa.`,
           `⚠️ _Tindakan override darurat ini tercatat di audit trail (FR-APR-004)._`,
         ].join('\n'),
+        postReply: deps.sender
+          ? async () => {
+              await publishLatestAvoidCityBracketSafe({
+                db,
+                sender: deps.sender,
+                chatId: ctx.message.chat_id,
+                trigger: 'RESULT_UPDATE',
+              });
+            }
+          : undefined,
       };
     } catch (err: any) {
       return {

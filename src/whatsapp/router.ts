@@ -387,7 +387,7 @@ export class CommandRouter {
           'confirm', 'batal', 'reject', 'tolak',
           'kuis', 'topquiz', 'quizleaderboard', 'kuisleaderboard', 'topkuis',
           'ronde', 'gkstats', 'setstats',
-          'advance', 'mulaiknockout', 'kodraw', 'drawko',
+          'advance', 'mulaiknockout', 'kodraw', 'drawko', 'bagangambar',
           'bukatransfer', 'tutupganti', 'tutuptransfer', 'gantipemain', 'koroster',
           'id',
         ]);
