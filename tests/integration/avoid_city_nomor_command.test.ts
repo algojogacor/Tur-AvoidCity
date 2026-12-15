@@ -154,9 +154,10 @@ describe('Avoid City !nomor command & single-source !schedule contacts', () => {
     // Explicit regressions: EVROSHEIM & PANGERAN HITAM & TQLA VAPE
     expect(text).toContain('07. EVROSHEIM — EVㆍEGULD: +6288297052112');
     expect(text).toContain('14. PANGERAN HITAM — D: +6285864063821');
-    expect(text).toContain('17. TQLA VAPE — Leozeo: +6282284614970');
+    expect(text).toContain('17. TQLA VAPE — Mikka FP: +6282134239799');
     expect(text).not.toContain('81327710594'); // Tan Nicholas
     expect(text).not.toContain('83141203031'); // Jaw
+    expect(text).not.toContain('82284614970'); // Leozeo (old TQLA VAPE contact)
     expect(text).not.toContain('89505630895'); // Panitia Arya
     expect(text).not.toContain('81372747250'); // Panitia Benned
 
@@ -197,16 +198,29 @@ describe('Avoid City !nomor command & single-source !schedule contacts', () => {
     expect(text).toContain('EVROSHEIM');
     expect(text).toContain('PANGERAN HITAM');
     expect(text).toContain('+6288297052112 vs +6285864063821');
-    expect(text).toContain('+6282284614970 vs +6285349502115');
+    expect(text).toContain('+6282134239799 vs +6285349502115');
     expect(text).not.toContain('6281327710594'); // Tan Nicholas old contact gone
     expect(text).not.toContain('6283141203031'); // Jaw old contact gone
+    expect(text).not.toContain('6282284614970'); // Leozeo old contact gone
     expect(text).not.toMatch(/@\d+/); // No @ mentions in Avoid City schedule
 
-    // Verify syncAvoidCityTeamContacts idempotency
+    // Verify syncAvoidCityTeamContacts idempotency & upsert correction on stale slot 17
     const sync2 = await syncAvoidCityTeamContacts(db, tournamentId);
     expect(sync2.synced).toBe(0);
     expect(sync2.matchedTeams).toBe(17);
+
+    await db.execute({
+      sql: `UPDATE team_contacts SET contact_name = 'Leozeo', contact_phone = '+6282284614970' WHERE team_id = ?`,
+      args: [tqlaId],
+    });
+    const syncRepair = await syncAvoidCityTeamContacts(db, tournamentId);
+    expect(syncRepair.synced).toBe(1);
+    expect(syncRepair.matchedTeams).toBe(17);
+
     const list = await getAvoidCityTeamContacts(db, tournamentId);
     expect(list).toHaveLength(17);
+    const slot17 = list.find((item) => item.slotNumber === 17);
+    expect(slot17?.contactName).toBe('Mikka FP');
+    expect(slot17?.contactPhone).toBe('+6282134239799');
   });
 });

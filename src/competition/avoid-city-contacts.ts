@@ -49,7 +49,7 @@ export const AVOID_CITY_OFFICIAL_CONTACTS: readonly OfficialContactSpec[] = [
   { slotNumber: 14, teamName: 'PANGERAN HITAM', contactName: 'D', contactPhone: '+6285864063821' },
   { slotNumber: 15, teamName: '7SB INFERNO', contactName: '7SB_Auderooo', contactPhone: '+6285349502115' },
   { slotNumber: 16, teamName: '7SB VENOM', contactName: 'Diq', contactPhone: '+6285640158545' },
-  { slotNumber: 17, teamName: 'TQLA VAPE', contactName: 'Leozeo', contactPhone: '+6282284614970' },
+  { slotNumber: 17, teamName: 'TQLA VAPE', contactName: 'Mikka FP', contactPhone: '+6282134239799' },
 ];
 
 function normalizeTeamKey(teamName: string): string {
