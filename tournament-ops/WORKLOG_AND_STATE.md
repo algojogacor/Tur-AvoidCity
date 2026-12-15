@@ -391,3 +391,66 @@
 ## 14 Desember 2026, 18.30 WIB — Pasal tambahan rulebook
 - Atas instruksi Arya, RULESBOOK.md ditambah pasal yang kurang dari perbandingan template Geromball buku panduan Flash Peak: (1) Distribusi Hadiah di Bab 1 — prizepool ke kapten tim juara maks 14 hari kerja, pembagian internal urusan tim, bukti transfer disimpan untuk laporan; (2) Bab 3 poin 4 Tim Aliansi/Divisi — satu komunitas boleh lebih dari satu tim/divisi, pemain dilarang membela dua tim, UID tidak boleh dobel; (3) Bab 3 poin 5 Pergantian Pemain — hanya dari roster terdaftar tim itu sendiri, termasuk larangan pinjam pemain divisi sama; (4) Bab 3 poin 6 Anti-Cheat & Joki — cheat/modifikasi/joki/UID tidak terdaftar: DQ langsung, hadiah ditahan, banned turnamen Flash Peak berikutnya; (5) Bab 5 poin 1 Posisi Room — tim kiri/atas jadwal host sekaligus sisi kiri room, first ball acak sistem.
 - Belum diumumkan ke peserta; pengumuman menyusul keputusan Arya.
+
+## 14 Desember 2026, 21.00 WIB — Cek autonomous
+- Grup resmi: hanya obrolan kuis bot 20.18-20.23 WIB (!quiz, bot merespons normal); Arya sendiri menyampaikan kuis dimatikan saat matchday agar info tidak tenggelam. Tidak ada pendaftar/bukti bayar/logo/roster revisi/screenshot skor baru sejak cek 18.00 WIB.
+- Chat panitia Benned disapu: pesan terakhir 19.28 WIB bersifat personal, tidak ada data pendaftaran/roster/logo/bukti bayar baru; kapten 7SB VENOM belum dijawab Benned maupun delegasi Venom (DM delegasi terakhir pesan keluar 11.08 WIB, belum ada balasan). Reminder tidak diulang (maks 1x/24 jam, berikutnya paling cepat 15 Des setelah 11.08 WIB).
+- Daftar chat terbaru: tidak ada DM delegasi lain dengan data turnamen baru sejak cek 18.00 WIB (Leozeo hanya membalas "woke" 19.18 WIB).
+- Sheet room card tidak berubah sejak verifikasi 18.01 WIB: 17 tim lunas, UID kapten 16/17 (7SB VENOM kosong pending), Data Panitia Arya/Benned/Ardhi/Riko/Siky. Kabari Ferdiansyah + sheet final H-1 15 Des malam setelah close reg 18.00 WIB, perlu approval Arya.
+- avoidcity-bot: online.
+- Pending terbuka: kapten 7SB VENOM (nickname+UID) untuk sheet final. Tidak ada pengiriman WA autonomous run ini; total hari ini tetap 2/6, grup 0/2.
+
+## 15 Desember 2026, 00.00 WIB — Cek autonomous
+- Grup resmi: hanya obrolan kuis bot 14 Des 23.40-23.43 WIB (!quiz/!topquiz, bot merespons normal). Tidak ada pendaftar/bukti bayar/logo/roster revisi/screenshot skor baru sejak cek 21.00 WIB.
+- Chat panitia Benned disapu: pesan 21.41-21.50 WIB soal Cepaw masuk AVOID Prime (sudah ditangani Arya manual, bukan data pendaftaran turnamen); tidak ada data pendaftaran/roster/logo/bukti bayar baru. Kapten 7SB VENOM belum dijawab Benned maupun delegasi Venom; reminder berikutnya paling cepat 15 Des setelah 11.08 WIB.
+- Daftar chat terbaru: DM Kazekage FP 21.06-21.11 WIB soal ketua AVO sudah dibalas Arya manual; tidak ada DM delegasi lain dengan data turnamen baru sejak cek 21.00 WIB.
+- Sheet room card tidak berubah sejak verifikasi 18.01 WIB: 17 tim lunas, UID kapten 16/17 (7SB VENOM kosong pending), Data Panitia Arya/Benned/Ardhi/Riko/Siky. Close reg 15 Des 18.00 WIB, TM/drawing 20.00 WIB; kabari Ferdiansyah + sheet final H-1 setelah close reg perlu approval Arya.
+- avoidcity-bot: online.
+- Pending terbuka: kapten 7SB VENOM (nickname+UID) untuk sheet final. Tidak ada pengiriman WA autonomous (di luar jam kirim 09.00-21.00 WIB).
+
+## 15 Desember 2026, 03.00 WIB — Cek autonomous
+- Grup resmi: tidak ada pesan baru sejak obrolan kuis bot 14 Des 23.40-23.43 WIB. Tidak ada pendaftar/bukti bayar/logo/roster revisi/screenshot skor baru sejak cek 00.00 WIB.
+- Chat panitia Benned disapu: pesan terakhir 14 Des 21.50 WIB soal Cepaw/AVOID Prime, tidak ada data pendaftaran/roster/logo/bukti bayar baru. Kapten 7SB VENOM belum dijawab Benned maupun delegasi Venom; reminder berikutnya paling cepat 15 Des setelah 11.08 WIB (maks 1x/24 jam).
+- Daftar chat terbaru: tidak ada DM delegasi dengan data turnamen baru sejak cek 00.00 WIB.
+- Sheet room card tidak berubah sejak verifikasi 14 Des 18.01 WIB: 17 tim lunas, UID kapten 16/17 (7SB VENOM kosong pending), Data Panitia Arya/Benned/Ardhi/Riko/Siky. Close reg 15 Des 18.00 WIB, TM/drawing 20.00 WIB; kabari Ferdiansyah + sheet final H-1 setelah close reg perlu approval Arya.
+- avoidcity-bot: online.
+- Pending terbuka: kapten 7SB VENOM (nickname+UID) untuk sheet final. Tidak ada pengiriman WA autonomous (di luar jam kirim 09.00-21.00 WIB).
+
+## 15 Desember 2026, 06.00 WIB — Cek autonomous
+- Chat panitia Benned disapu: pesan terakhir tetap 14 Des 21.50 WIB soal Cepaw/AVOID Prime, tidak ada data pendaftaran/roster/logo/bukti bayar baru. Kapten 7SB VENOM belum dijawab; reminder berikutnya paling cepat hari ini setelah 11.08 WIB (maks 1x/24 jam).
+- Grup resmi dan daftar chat terbaru TIDAK terbaca run ini: waprib client gagal initialize 3x (Connection closed by proxy) setelah bacaan Benned berhasil. avoidcity-bot, waprib-gatherer, wa-gateway di forfh semua online (pm2). Perlu dicek ulang run berikutnya; jangan anggap grup kosong.
+- Sheet room card tidak berubah sejak verifikasi 14 Des 18.01 WIB: 17 tim lunas, UID kapten 16/17 (7SB VENOM kosong pending). Close reg hari ini 18.00 WIB, TM/drawing 20.00 WIB; kabari Ferdiansyah + sheet final setelah close reg perlu approval Arya.
+- Pending terbuka: kapten 7SB VENOM (nickname+UID). Tidak ada pengiriman WA autonomous (di luar jam kirim 09.00-21.00 WIB).
+
+## 15 Desember 2026, 09.00 WIB — Cek autonomous
+- Grup resmi terbaca lagi (gagal baca run 06.00 WIB teratasi): hanya kuis bot 14 Des 23.41-23.43 WIB dan !roster LEVELING VERSATILITY NIGHTMARE 15 Des 07.29 WIB, bot merespons normal. Tidak ada pendaftar/bukti bayar/logo/roster revisi/screenshot skor baru sejak cek 06.00 WIB.
+- Chat panitia Benned disapu: pesan terakhir tetap 14 Des 21.50 WIB soal personal/Cepaw, tidak ada data pendaftaran/roster/logo/bukti bayar baru. Kapten 7SB VENOM belum dijawab Benned maupun delegasi Venom; reminder berikutnya paling cepat hari ini setelah 11.08 WIB (maks 1x/24 jam).
+- Daftar chat terbaru: tidak ada DM delegasi dengan data turnamen baru sejak cek 06.00 WIB.
+- Sheet room card tidak berubah sejak verifikasi 14 Des 18.01 WIB: 17 tim lunas, UID kapten 16/17 (7SB VENOM kosong pending), Data Panitia Arya/Benned/Ardhi/Riko/Siky. Close reg hari ini 18.00 WIB, TM/drawing 20.00 WIB; kabari Ferdiansyah + sheet final setelah close reg perlu approval Arya.
+- avoidcity-bot, waprib-gatherer, wa-gateway online.
+- Pengiriman autonomous (whitelist template grup): 15 Des 2026 09.01 WIB ke grup resmi — reminder close registration hari ini 18.00 WIB (17/24, sisa 7 slot), revisi roster terakhir sebelum close, TM & drawing malam ini 20.00 WIB. Message key 3EB027166A73415BB89E06. Total autonomous hari ini 1/6, grup 1/2.
+- Pending terbuka: kapten 7SB VENOM (nickname+UID) untuk sheet final.
+
+- 2026-12-15 09.55 WIB: ATL Nova FP (delegasi ASTRA LUMINA NOVA #11) kirim pergantian: Out ATL_Varkov 14863764, In ATL_DekNuKz 13868782. UID out tidak cocok roster (Varkov terdaftar 10876711; 14863764 milik ÂTL✧Vánguãrd). DekNuKz 13868782 bebas duplikat. Klarifikasi dikirim ke delegasi 09.58 WIB (whitelist), roster belum diubah menunggu jawaban.
+- 2026-12-15 10.06 WIB: ATL Nova konfirmasi UID keluar 10876711 (ATL_Varkov), salah ketik sebelumnya. Roster #11 diperbarui: ATL_DekNuKz 13868782 masuk Inti 3, sync dijalankan, ack terkirim ke delegasi.
+
+## 15 Desember 2026, 12.00 WIB — Cek autonomous
+- Grup resmi: terakhir 09.53 WIB (ATL Nova !roster/!help/!rule, bot normal). Tidak ada pendaftar/bukti bayar/logo/roster revisi/screenshot skor baru sejak cek 09.00 WIB. Revisi ATL NOVA (DekNuKz masuk) sudah terinput 10.06 WIB.
+- Chat panitia Benned disapu: terakhir 14 Des 21.50 WIB, tidak ada data pendaftaran baru. Daftar chat terbaru: tidak ada DM delegasi dengan data turnamen baru (DM TQLA VAPE terakhir dari Arya 11.37 WIB).
+- avoidcity-bot, waprib-gatherer, wa-gateway online.
+- Pengiriman autonomous (whitelist reminder data belum lengkap): 15 Des 2026 12.01 WIB ke delegasi 7SB VENOM (6285640158545) — konfirmasi kapten nickname+UID, room card sementara atas nama 7SB_Karasuu 12469673, kabari sebelum close reg 18.00 WIB bila kapten beda, TM malam ini 20.00 WIB. Message key 3EB01368BCED2F4AEF199E. Total autonomous hari ini 2/6, grup 1/2.
+- Pending terbuka: kapten resmi 7SB VENOM belum terkonfirmasi (sheet room card baris 16 sudah terisi UID Karasuu atas instruksi Arya 09.05 WIB, 17/17 terisi). Sheet final + kabari Ferdiansyah setelah close reg 18.00 WIB perlu approval Arya.
+
+## 15 Desember 2026, 15.00 WIB — Cek autonomous, kapten 7SB VENOM terkonfirmasi
+- Delegasi 7SB VENOM Diq membalas reminder 12.01 WIB pada 12.09 WIB dengan nickname+UID kapten 7SB_Reo' 10163122 (Inti 4, sudah di roster, bebas duplikat). Pending kapten VENOM SELESAI.
+- peserta/16_7sb_venom.md + peserta/README.md diperbarui. Sheet room card baris 16 UID kapten diganti 12469673 (Karasuu) menjadi 10163122, terverifikasi baca ulang 15.01 WIB. Sheet kini 17/17 UID kapten resmi terkonfirmasi.
+- Grup resmi: terakhir !roster LV RISING 13.02 WIB, bot normal. Chat panitia Benned: tidak ada pesan baru sejak 14 Des 21.50 WIB. DM lain siang ini bukan data turnamen. Tidak ada pendaftar/bukti bayar/logo/roster revisi/skor baru.
+- avoidcity-bot, waprib-gatherer, wa-gateway online. Close reg hari ini 18.00 WIB, TM/drawing 20.00 WIB; sheet final + kabari Ferdiansyah setelah close reg perlu approval Arya.
+- Pengiriman autonomous (whitelist ack): 15 Des 2026 15.02 WIB ke delegasi 7SB VENOM, key 3EB0B9C63BA8997FB91513 — ack kapten 7SB_Reo 10163122 tercatat + room card disesuaikan + TM 20.00 WIB. Sync peserta sukses 17 tim/140 pemain. Total autonomous hari ini 3/6, grup 1/2.
+
+- 2026-12-15 15.08 WIB: Delegasi LV RISING (#09) menginfokan perubahan nickname Zidan UID 12509171 dari Jejowww. menjadi Zeezou10. peserta/09_lv_rising.md diperbarui, sync dijalankan.
+- 2026-12-15 15.09 WIB: Ack perubahan nickname LV RISING terkirim ke delegasi (key 3EB095BD3218604A4E6775). Sync sukses 17 tim/140 pemain.
+- 2026-12-15 15.41 WIB: Kontak 7SB Venom FP bertanya apakah satu tim maksimal satu slot / boleh double slot. Atas persetujuan Arya, dibalas 15.55 WIB (key 3EB0E6421D36BE4A695ACC): roster sama tidak boleh dua slot; komunitas boleh nambah tim/divisi roster berbeda tanpa UID dobel, data+logo+pembayaran sebelum close reg 18.00 WIB.
+- 2026-12-15 16.38 WIB: Arya memutuskan jumlah tim tetap 17. Cek kesiapan !draw: avoidcity-bot online, DB 17 tim VERIFIED, 140 pemain ACTIVE (8 REPLACED), group_draws/groups/fixtures masih kosong. Namun SOP/rulesbook/help bot masih berformat 24 Besar -> 12 Besar -> 6 Besar mini-grup; belum ada bukti !draw mendukung adaptasi 17 tim. !draw tidak dijalankan untuk tes di grup resmi karena berpotensi membuat bagan/fixture resmi.
+- 2026-12-15 16.44 WIB: Atas instruksi Arya, laporan Builder soal kesiapan !draw untuk 17 tim dibuat di workspace Muse hidden_files/laporan-builder-draw-17tim-20261215.md. Inti: data 17 tim/140 pemain ACTIVE siap, bot online, tabel draw/fixture kosong, tetapi dukungan !draw untuk 17 tim/bye belum terverifikasi dan format resmi masih 24 -> 12 -> 6.
+- 2026-12-15 16.46 WIB: Laporan Builder !draw 17 tim disalin ke VM di tournament-ops/laporan-builder-draw-17tim-20261215.md; checksum sama dengan versi workspace Muse (sha256 1993b833...d8ee). Belum git commit/push karena working tree repo sedang berisi banyak perubahan lain.

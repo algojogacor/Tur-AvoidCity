@@ -31,7 +31,7 @@
 | 4 | Inti 4 | Adi | CB | `Lv.ㅤNoxxᴀ亗` | `14484592` | - | ✅ |
 | 5 | Inti 5 | Khai | GK | `Lv.ㅤZöL×` | `10082457` | `089519268118` | ✅ |
 | 6 | Cadangan 1 | Rel/Rez | ST/WF | `Lv.     Devil` | `12801111` | - | ✅ |
-| 7 | Cadangan 2 | Zidan | CM/CB/GK/ST | `Jejowww.` | `12509171` | `085694783518` | ✅ |
+| 7 | Cadangan 2 | Zidan | CM/CB/GK/ST | `Zeezou10` | `12509171` | `085694783518` | ✅ |
 | 8 | Cadangan 3 | Andra | GK | `Lv.ㅤAJメㅤFP` | `10541774` | `0895323974692` | ✅ |
 | 9 | Cadangan 4 | Tata | CB | `lv.    SiKipli` | `10038688` | `085731752783` | ✅ |
 
@@ -39,3 +39,4 @@
 * **2026-12-12 14.11 WIB:** Delegasi membalas "oke min siap" atas follow-up roster final/pengganti `Lv. ESCO`.
 * **2026-12-12 15.48 WIB:** Delegasi mengirim roster final 9 pemain (di atas). Dicatat operator pada cek autonomous 18.00 WIB; bebas duplikat UID. Kapten + sebagian nomor WA masih menunggu konfirmasi.
 * **2026-12-12 18.24 WIB:** Delegasi mengonfirmasi kapten Ion (`Lv   IONNs`, `15565700`) beserta nomor WA kapten. Arya membalas manual di DM (18.13–18.31 WIB). Dicatat operator pada cek autonomous 21.00 WIB; UID kapten diisi ke sheet room card dan terverifikasi baca ulang.
+* **2026-12-15 15.08 WIB:** Delegasi menginfokan perubahan nickname Zidan (UID `12509171`) dari `Jejowww.` menjadi `Zeezou10`. Roster diperbarui operator; UID tetap sama dan bebas duplikat.

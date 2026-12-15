@@ -27,7 +27,7 @@
 | :-: | :--- | :--- | :---: | :--- | :---: |
 | 1 | Inti 1 (Kapten) | `ATL_PUYOL✧` | `11887360` | Kapten 1 `(C¹)` | ✅ |
 | 2 | Inti 2 | `ÂTL✧Vánguãrd` | `14863764` | | ✅ |
-| 3 | Inti 3 | `ATL_Varkov✧` | `10876711` | | ✅ |
+| 3 | Inti 3 | `ATL_DekNuKz✧` | `13868782` | Pengganti ATL_Varkov✧ (10876711), 15 Des 2026 | ✅ |
 | 4 | Inti 4 | `ATL_M4rr✧` | `10833147` | | ✅ |
 | 5 | Inti 5 | `ATL_Preman✧` | `11679480` | | ✅ |
 | 6 | Cadangan 1 | `ATL✧ReiY` | `10284630` | | ✅ |

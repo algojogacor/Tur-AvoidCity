@@ -18,7 +18,7 @@
 
 ---
 
-## 👥 Roster Anggota (8 / 9 Pemain — 5 Inti + 3 Cadangan)
+## 👥 Roster Anggota (9 / 9 Pemain — 5 Inti + 4 Cadangan)
 * **Status Roster:** ✅ **Roster diterima 12 Des 2026 11.03 WIB** (nickname + UID); ✅ **nama + nomor WA pemain dilengkapi 12 Des 2026 12.25 WIB**, termasuk cadangan baru `RVG_Fadhil` (`10178660`, bebas duplikat UID); 🔄 **revisi 13 Des 2026 12.04 WIB:** Cadangan 3 diganti `RVG_Jerry` (`16171318`, Que, bebas duplikat UID), 7 pemain lain identik. ✅ **posisi tiap pemain diterima 13 Des 2026 12.35 WIB** (Isa GK, ABEL CB, Ardi13 CB, πep. CB, 99% WF/ST, April ST, xavier CM, Jerry CM).
 * **Nama tim:** `REVENGER BUTTERFLY` dikonfirmasi delegasi 13 Des 2026, 12.31 WIB; rename dari `REVENGER ALLIANCE` diizinkan Arya dan diterapkan ke file peserta, README, sheet room card, dan teams.json poster. Posisi pemain diterima 13 Des 2026, 12.35 WIB.
 
@@ -32,7 +32,7 @@
 | 6 | Cadangan 1 | April | `RVG_April'MT` | `10206201` | ST | `+62 857-5385-2242` | ✅ |
 | 7 | Cadangan 2 | Xavier | `RVG_xavier` | `10627396` | CM | `+62 819-7790-2352` | ✅ |
 | 8 | Cadangan 3 | Que | `RVG_Jerry` | `16171318` | CM | `+60 11-2674 3153` | ✅ |
-| 9 | Cadangan 4 | - | - | - | - | - | - |
+| 9 | Cadangan 4 | Levi | `RVG_Leviaxe` | `11412015` | WF | - | ✅ |
 
 ---
 
@@ -43,3 +43,4 @@
 * **2026-12-12 12.25 WIB:** Delegasi mengirim data lengkap: kapten `Isa`, nama + nomor WA 7 pemain awal, plus cadangan baru `RVG_Fadhil` (`10178660`). Pesan menulis nama tim "Revenger Butterfly" (berbeda dari `REVENGER ALLIANCE` tercatat; menunggu konfirmasi, belum diubah). Posisi pemain belum dikirim. Dicatat operator pada cek autonomous 18.00 WIB; UID kapten `11025314` diisi ke sheet room card.
 * **2026-12-13 11.57–12.04 WIB:** Delegasi bertanya soal ganti pemain, Arya membalas masih bisa, lalu delegasi mengirim list revisi: Cadangan 3 `RVG_Fadhil` (`10178660`) diganti `RVG_Jerry` (`16171318`, Que, `+60 11-2674 3153`); 5 inti + Cadangan 1–2 identik, bebas duplikat UID. Pesan kembali menulis nama tim "Revenger Butterfly" dan posisi pemain tetap belum dikirim. Dicatat operator pada cek autonomous 12.00 WIB; ack belum dikirim autonomous karena Arya sedang aktif di DM ini — menunggu Arya / run berikutnya.
 * **2026-12-13 12.35 WIB:** Delegasi mengirim ulang data lengkap dengan posisi tiap pemain: Isa GK, ABEL CB, Ardi13 CB, πep. CB, 99% WF/ST, April ST, xavier CM, Jerry CM; nickname/UID identik dengan revisi 12.04 WIB, bebas duplikat. Dicatat operator pada cek autonomous 15.00 WIB. Data REVENGER BUTTERFLY kini lengkap (nama, roster, posisi).
+* **2026-12-14 11.43–11.52 WIB:** Delegasi mengirim update roster (inti + Cadangan 1–3 identik) dengan tambahan `RVG_Leviaxe`; versi pertama menulis UID sama dengan Jerry (`16171318`), klarifikasi operator 11.51 WIB, delegasi mengoreksi 11.52 WIB: `RVG_Leviaxe` UID `11412015` sebagai Cadangan 4. Bebas duplikat UID terhadap peserta #01–#16. Roster kini 9 pemain. Dicatat operator pada cek autonomous 12.00 WIB.

@@ -27,7 +27,7 @@
 | 2 | Inti 2 (Anggota 1) | Aditya Wiratama Andita Putra | `HxTㆍRazorr` | `10113252` | `085959471726` | ✅ |
 | 3 | Inti 3 (Anggota 2) | Chakra Pranadito | `HxTㆍGors` | `10000765` | `081211708371` | ✅ |
 | 4 | Inti 4 (Anggota 3) | Sultan Faiz | `HxTㆍZouu` | `10522824` | `083121435994` | ✅ |
-| 5 | Inti 5 (Anggota 4) | Abdul Azis | `HxTㆍXDoels` | `10012758` | `085157731425` | ✅ |
+| 5 | Inti 5 (Anggota 4) | - | `HxTㆍAkewww` | `16219433` | - | ✅ |
 | 6 | Cadangan 1 (Anggota 5) | Nungky Novian Respati | `HxTㆍRexc` | `10161303` | `085711505309` | ✅ |
 | 7 | Cadangan 2 | Agusti Kholik Kabil Alika | `HxTㆍHolic` | `13722283` | `085798067086` | ✅ |
 | 8 | Cadangan 3 | Ahmad Zainul F. | `HxTㆍJhonPeww` | `11538149` | `083137706253` | ✅ |
@@ -38,3 +38,5 @@
 ## 📝 Catatan Verifikasi
 * **2026-12-01 10:24–10:31 WIB:** Didaftarkan bersama `HELIX MOONBREAKER` oleh `Gema Ramadhan` (`188111095070926@lid`). Bukti transfer QRIS DANA Rp 24.000 (untuk 2 tim), logo PNG resmi, serta 8 data pemain lengkap dengan UID telah diverifikasi tanpa duplikat UID.
 * **2026-12-11 10:39 WIB:** PIC (`Gema Ramadhan`) mengonfirmasi perubahan nama tim menjadi `HELIX x TEIL ECLIPSE` serta pergantian nickname seluruh 8 pemain ke prefix `HxTㆍ` (`Alika'` -> `HxTㆍHolic`, `JhonPew` -> `HxTㆍJhonPeww`, `GemPiw` -> `HxTㆍGemPiw.`). Logo tetap menggunakan versi lama.
+
+* **2026-12-14 16.55 WIB:** Delegasi Gemaa mengirim data final 2 tim HELIX, ECLIPSE slot 5 XDoels (10012758) diganti Akewww (16219433), bebas duplikat UID. MOONBREAKER tidak berubah.
