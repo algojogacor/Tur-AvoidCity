@@ -94,7 +94,7 @@ describe('Avoid City Bracket Image Builder & Renderer', () => {
     expect(resolveAvoidCityLogoPath('UNKNOWN SQUAD FC')).toBeNull();
   });
 
-  it('builds 17-team draw -> WO & played BO1 -> 12 Besar -> Mini-Grup X/Y -> SF -> Final/3rd -> Champion and renders valid 1920x1080 PNGs', async () => {
+  it('builds 17-team draw -> WO & played BO2 Agregat -> 12 Besar BO2 Agregat -> Mini-Grup X/Y BO2 -> SF -> Final/3rd BO3 Live -> Champion with zero BO1 labels', async () => {
     await seedTeams(db, tournamentId, OFFICIAL_17_TEAMS);
 
     // Phase 1: Initial 17-team draw (deterministic order = array order)
@@ -108,6 +108,20 @@ describe('Avoid City Bracket Image Builder & Renderer', () => {
     expect(drawBuilt!.renderData.prelim_matches).toBe(5);
     expect(drawBuilt!.renderData.byes).toBe(7);
     expect(drawBuilt!.renderData.footer_meta).toContain('17 tim • 5 match pendahuluan • 7 bye');
+    expect(drawBuilt!.renderData.phase_label).toContain('BO2 AGREGAT');
+
+    // Every Pendahuluan, 12 Besar, and Mini-Grup card uses BO2 AGREGAT; SF/3rd/Final uses BO3 LIVE; zero BO1 anywhere.
+    const rawJson = JSON.stringify(drawBuilt!.renderData);
+    expect(rawJson).not.toContain('BO1');
+    expect(rawJson).not.toContain('7 MENIT');
+    expect(drawBuilt!.renderData.left_outer[0]!.badge).toBe('BO2 AGREGAT');
+    expect(drawBuilt!.renderData.left_12[0]!.title).toContain('BO2 AGREGAT');
+    expect(drawBuilt!.renderData.mini_group_x.title).toContain('BO2 AGREGAT');
+    expect(drawBuilt!.renderData.mini_group_y.title).toContain('BO2 AGREGAT');
+    expect(drawBuilt!.renderData.semifinal_1.title).toContain('BO3 LIVE');
+    expect(drawBuilt!.renderData.semifinal_2.title).toContain('BO3 LIVE');
+    expect(drawBuilt!.renderData.third_place.title).toContain('BO3 LIVE');
+    expect(drawBuilt!.renderData.grand_final.title).toContain('BO3 LIVE');
 
     // Immediate BYE teams must already populate into 12 Besar preview slots
     expect(drawBuilt!.renderData.left_12[1]?.team_a).not.toBeNull();
@@ -116,7 +130,7 @@ describe('Avoid City Bracket Image Builder & Renderer', () => {
     const drawPng = await renderAvoidCityBracketPng(drawBuilt!.renderData);
     expect(parsePngDimensions(drawPng)).toEqual({ width: 1920, height: 1080 });
 
-    // Play 4 R24 fixtures normally and 1 by Walkover
+    // Play 4 R24 fixtures using BO2 Agregat (M1 + M2) and 1 by Walkover
     const r24Res = await db.execute({
       sql: `SELECT f.id AS fixture_id, f.team_a_id, f.team_b_id, s.id AS series_id
             FROM fixtures f JOIN series s ON s.fixture_id = f.id
@@ -133,12 +147,34 @@ describe('Avoid City Bracket Image Builder & Renderer', () => {
       const seriesId = String(row.series_id);
       if (i === 0) {
         await handleSingleForfeit(db, fixtureId, teamBId, 'Terlambat > 5 menit');
+      } else if (i === 1) {
+        // M1 (0-1) + M2 (1-1) -> Aggregate 1-2 (Team B wins)
+        const g1 = await recordSeriesGameResult(db, {
+          series_id: seriesId,
+          game_number: 1,
+          team_a_score: 0,
+          team_b_score: 1,
+        });
+        expect(g1.is_series_complete).toBe(false);
+        const g2 = await recordSeriesGameResult(db, {
+          series_id: seriesId,
+          game_number: 2,
+          team_a_score: 1,
+          team_b_score: 1,
+        });
+        expect(g2.is_series_complete).toBe(true);
       } else {
         await recordSeriesGameResult(db, {
           series_id: seriesId,
           game_number: 1,
-          team_a_score: i % 2 === 0 ? 3 : 1,
-          team_b_score: i % 2 === 0 ? 1 : 2,
+          team_a_score: 2,
+          team_b_score: 1,
+        });
+        await recordSeriesGameResult(db, {
+          series_id: seriesId,
+          game_number: 2,
+          team_a_score: 1,
+          team_b_score: 0,
         });
       }
     }
@@ -148,17 +184,18 @@ describe('Avoid City Bracket Image Builder & Renderer', () => {
     const woCard = postR24!.renderData.left_outer[0]!;
     expect(woCard.is_walkover).toBe(true);
     expect(woCard.winner_side).toBe('A');
-    // WO must NEVER fabricate fake 1-0 or 2-0 scores on the bracket
+    // WO must NEVER fabricate fake scores on the bracket
     expect(woCard.score_a).toBeNull();
     expect(woCard.score_b).toBeNull();
 
     const playedCard = postR24!.renderData.left_outer[1]!;
     expect(playedCard.is_walkover).toBe(false);
     expect(playedCard.winner_side).toBe('B');
+    // Aggregate score: M1 (0-1) + M2 (1-1) = 1 - 2
     expect(playedCard.score_a).toBe(1);
     expect(playedCard.score_b).toBe(2);
 
-    // Phase 2: !startknockout -> Round of 12
+    // Phase 2: !startknockout -> Round of 12 (BO2 Agregat)
     const adv12 = await advanceAvoidCityPhase(db, tournamentId);
     expect(adv12.action).toBe('ROUND_OF_12_CREATED');
 
@@ -170,31 +207,27 @@ describe('Avoid City Bracket Image Builder & Renderer', () => {
     expect(r12Res.rows).toHaveLength(6);
     for (let i = 0; i < r12Res.rows.length; i++) {
       const sId = String((r12Res.rows[i] as Record<string, unknown>).series_id);
-      await recordSeriesGameResult(db, {
-        series_id: sId,
-        game_number: 1,
-        team_a_score: 2,
-        team_b_score: 0,
-      });
+      await recordSeriesGameResult(db, { series_id: sId, game_number: 1, team_a_score: 2, team_b_score: 0 });
+      await recordSeriesGameResult(db, { series_id: sId, game_number: 2, team_a_score: 1, team_b_score: 1 });
     }
 
-    // Phase 3: !startknockout -> Mini-Groups X & Y
+    // Phase 3: !startknockout -> Mini-Groups X & Y (BO2 Agregat, no draws)
     const advMini = await advanceAvoidCityPhase(db, tournamentId);
     expect(advMini.action).toBe('MINI_GROUP_CREATED');
 
     const grpFixtures = await db.execute({
-      sql: `SELECT f.id AS fixture_id, f.team_a_id, f.team_b_id, g.group_code, gm.id AS game_id
+      sql: `SELECT f.id AS fixture_id, f.team_a_id, f.team_b_id, g.group_code, s.id AS series_id
             FROM fixtures f
             JOIN groups g ON f.group_id = g.id
-            JOIN games gm ON gm.fixture_id = f.id
+            JOIN series s ON s.fixture_id = f.id
             WHERE f.tournament_id = ? AND f.stage = 'GROUP'
             ORDER BY g.group_code ASC, f.created_at ASC, f.rowid ASC`,
       args: [tournamentId],
     });
     expect(grpFixtures.rows).toHaveLength(6);
 
-    // Simulate identical 3-way tie in Group X (cycle t0->t1->t2->t0, 1-0 each)
-    // and clear ranking in Group Y (t0 beats all, t1 beats t2).
+    // Simulate identical 3-way tie in Group X (cycle t0->t1->t2->t0, 1-0 M1 + 0-0 M2 each)
+    // and clear ranking in Group Y (t0 beats all, t1 beats t2 via GG after 1-1 aggregate).
     const xTeamIdsSet: string[] = [];
     const yTeamIdsSet: string[] = [];
     for (const r of grpFixtures.rows) {
@@ -205,14 +238,12 @@ describe('Avoid City Bracket Image Builder & Renderer', () => {
       }
     }
 
-    const now = new Date().toISOString();
     for (const r of grpFixtures.rows) {
       const row = r as Record<string, unknown>;
       const code = String(row.group_code);
-      const fixtureId = String(row.fixture_id);
       const teamAId = String(row.team_a_id);
       const teamBId = String(row.team_b_id);
-      const gameId = String(row.game_id);
+      const seriesId = String(row.series_id);
 
       let sA = 1;
       let sB = 0;
@@ -222,22 +253,17 @@ describe('Avoid City Bracket Image Builder & Renderer', () => {
         const aWins = (ai === 0 && bi === 1) || (ai === 1 && bi === 2) || (ai === 2 && bi === 0);
         sA = aWins ? 1 : 0;
         sB = aWins ? 0 : 1;
+        await recordSeriesGameResult(db, { series_id: seriesId, game_number: 1, team_a_score: sA, team_b_score: sB });
+        await recordSeriesGameResult(db, { series_id: seriesId, game_number: 2, team_a_score: 0, team_b_score: 0 });
       } else {
         const ai = yTeamIdsSet.indexOf(teamAId);
         const bi = yTeamIdsSet.indexOf(teamBId);
         const aWins = ai < bi;
         sA = aWins ? 2 : 1;
         sB = aWins ? 1 : 2;
+        await recordSeriesGameResult(db, { series_id: seriesId, game_number: 1, team_a_score: sA, team_b_score: sB });
+        await recordSeriesGameResult(db, { series_id: seriesId, game_number: 2, team_a_score: 0, team_b_score: 0 });
       }
-      const winnerId = sA > sB ? teamAId : teamBId;
-      await db.execute({
-        sql: `UPDATE games SET status = 'COMPLETED', team_a_score = ?, team_b_score = ?, winner_team_id = ?, is_draw = 0, updated_at = ? WHERE id = ?`,
-        args: [sA, sB, winnerId, now, gameId],
-      });
-      await db.execute({
-        sql: `UPDATE fixtures SET status = 'COMPLETED', updated_at = ? WHERE id = ?`,
-        args: [now, fixtureId],
-      });
     }
 
     const beforeTiebreak = await buildAvoidCityBracketRenderData(db, tournamentId);

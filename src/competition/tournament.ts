@@ -74,13 +74,13 @@ export function validateCompetitionFormat(format?: string): void {
 }
 
 /**
- * Avoid City Tournament S1 competition defaults, grounded strictly in
- * docs/avoid-city/RULESBOOK.md: BO1 7 minutes, 19:00-22:00 WIB match & WO window,
- * 5-minute WO tolerance, 3/1/0 points for the 6 Besar mini-groups, and
- * KO roster transfer closed by default.
+ * Avoid City Tournament S1 competition defaults (updated 15 Dec 2026):
+ * BO2 Aggregate (2x6 minutes + 5-minute Golden Goal on tied aggregate),
+ * 19:00-22:00 WIB match & WO window, 5-minute WO tolerance, 3/0 points
+ * for the 6 Besar mini-groups (no draws), and KO roster transfer closed.
  */
 export const AVOID_CITY_CONFIG_DEFAULTS: Partial<TournamentConfig> = {
-  game_duration_minutes: 7,
+  game_duration_minutes: 6,
   kickoff_time: '19:00',
   // Match & WO claim window runs 19:00–22:00 WIB, with 5-minute preparation
   // tolerance since the call per RULESBOOK.md §5.2.
@@ -88,7 +88,7 @@ export const AVOID_CITY_CONFIG_DEFAULTS: Partial<TournamentConfig> = {
   grace_period_minutes: 5,
   group_qualifiers_per_group: 2,
   points_win: 3,
-  points_draw: 1,
+  points_draw: 0,
   points_loss: 0,
   wo_goals_winner: 3,
   wo_goals_loser: 0,

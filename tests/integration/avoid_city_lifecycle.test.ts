@@ -75,7 +75,7 @@ async function getSeriesId(db: Client, fixtureId: string): Promise<string> {
   return String((res.rows[0] as Record<string, unknown>).id);
 }
 
-/** Records a single decisive BO1/BO3 game result through the series engine. */
+/** Records a single game result through the series engine (BO2 / BO3). */
 async function recordGame(
   db: Client,
   fixtureId: string,
@@ -92,32 +92,22 @@ async function recordGame(
   });
 }
 
-/** Records a mini-group (GROUP stage) result directly on the game row. */
-async function recordGroupResult(
+/** Records a decisive BO2 aggregate match (M1 + M2, and M3 Golden Goal if tied). */
+async function recordBo2Match(
   db: Client,
   fixtureId: string,
-  scoreA: number,
-  scoreB: number
+  m1A: number,
+  m1B: number,
+  m2A: number,
+  m2B: number,
+  gg?: [number, number]
 ) {
-  const now = new Date().toISOString();
-  const fx = await db.execute({
-    sql: 'SELECT team_a_id, team_b_id FROM fixtures WHERE id = ?',
-    args: [fixtureId],
-  });
-  const row = fx.rows[0] as Record<string, unknown>;
-  const teamA = String(row.team_a_id);
-  const teamB = String(row.team_b_id);
-  const winner = scoreA > scoreB ? teamA : scoreB > scoreA ? teamB : null;
-  await db.execute({
-    sql: `UPDATE games SET team_a_score = ?, team_b_score = ?, winner_team_id = ?,
-                is_draw = ?, status = 'COMPLETED', updated_at = ?
-          WHERE fixture_id = ? AND game_number = 1`,
-    args: [scoreA, scoreB, winner, scoreA === scoreB ? 1 : 0, now, fixtureId],
-  });
-  await db.execute({
-    sql: `UPDATE fixtures SET status = 'COMPLETED', updated_at = ? WHERE id = ?`,
-    args: [now, fixtureId],
-  });
+  await recordGame(db, fixtureId, 1, m1A, m1B);
+  const res2 = await recordGame(db, fixtureId, 2, m2A, m2B);
+  if (gg) {
+    return recordGame(db, fixtureId, 3, gg[0], gg[1]);
+  }
+  return res2;
 }
 
 describe('Avoid City full lifecycle: 24 -> 12 -> 6 Mini-Group -> SF -> 3rd Place -> Final BO3', () => {
@@ -143,72 +133,55 @@ describe('Avoid City full lifecycle: 24 -> 12 -> 6 Mini-Group -> SF -> 3rd Place
     db.close();
   });
 
-  it('runs the complete 24-team tournament to a champion', async () => {
+  it('runs the complete 24-team tournament to a champion with BO2 Agregat + Golden Goal', async () => {
     // =====================================================================
-    // PHASE 1 — 24 Besar (BO1, Golden Goal / Rematch on ties)
+    // PHASE 1 — Pendahuluan / 24 Besar (BO2 Agregat 2x6m + Golden Goal 5m)
     // =====================================================================
     const r24 = await getRoundFixtures(db, tournamentId, 'ROUND_OF_24');
     expect(r24).toHaveLength(12);
 
-    // M-L1 (T01 vs T02): a TIED game must never be final — Golden Goal rematch.
+    // M-L1 (T01 vs T02): M1 (1-1 draw allowed in BO2) -> match must NOT complete after M1;
+    // M2 (0-0 draw allowed) -> aggregate 1-1 -> Golden Goal (game 3) decides T01 winner!
     const mL1 = r24[0]!;
     expect(mL1.team_a_name).toBe('T01');
     expect(mL1.team_b_name).toBe('T02');
-    const tieOutcome = await recordGame(db, mL1.fixture_id, 1, 1, 1);
-    expect(tieOutcome.is_tied_game).toBe(true);
-    expect(tieOutcome.is_replay_required).toBe(true);
-    expect(tieOutcome.winner_team_id).toBeNull();
-    expect(tieOutcome.next_game_number).toBe(1); // replay reuses the same slot
-    const tieGame = await db.execute({
-      sql: 'SELECT winner_team_id, is_draw, status FROM games WHERE fixture_id = ?',
-      args: [mL1.fixture_id],
-    });
-    const tieRow = tieGame.rows[0] as Record<string, unknown>;
-    expect(tieRow.winner_team_id).toBeNull();
-    expect(Number(tieRow.is_draw)).toBe(1);
-    // Series must NOT be complete after a tie.
-    const seriesAfterTie = await db.execute({
-      sql: 'SELECT status, winner_team_id FROM series WHERE fixture_id = ?',
-      args: [mL1.fixture_id],
-    });
-    const sat = seriesAfterTie.rows[0] as Record<string, unknown>;
-    expect(String(sat.status)).not.toBe('COMPLETED');
+    const m1Tie = await recordGame(db, mL1.fixture_id, 1, 1, 1);
+    expect(m1Tie.is_replay_required).toBe(false);
+    expect(m1Tie.is_series_complete).toBe(false);
+    expect(m1Tie.next_game_number).toBe(2);
 
-    // Replay (decisive): T01 wins M-L1.
-    const replayOutcome = await recordGame(db, mL1.fixture_id, 1, 2, 1);
-    expect(replayOutcome.is_tied_game).toBe(false);
-    expect(replayOutcome.is_series_complete).toBe(true);
-    expect(replayOutcome.winner_team_id).toBe(mL1.team_a_id);
+    const m2Tie = await recordGame(db, mL1.fixture_id, 2, 0, 0);
+    expect(m2Tie.is_series_complete).toBe(false);
+    expect(m2Tie.needs_golden_goal).toBe(true);
+    expect(m2Tie.next_game_number).toBe(3);
 
-    // M-R1 (T13 vs T14): recorded as a WALKOVER (T14 forfeits) — the KO WO
-    // grants the series at target wins (BO1 → 1-0).
+    // Golden Goal (game 3): T01 scores winning goal (1-0) -> regular aggregate remains 1-1!
+    const ggWin = await recordGame(db, mL1.fixture_id, 3, 1, 0);
+    expect(ggWin.is_series_complete).toBe(true);
+    expect(ggWin.is_golden_goal_decider).toBe(true);
+    expect(ggWin.aggregate_score).toEqual({ team_a: 1, team_b: 1 });
+    expect(ggWin.winner_team_id).toBe(mL1.team_a_id);
+
+    // M-R1 (T13 vs T14): recorded as a WALKOVER (T14 forfeits) -> 3-0 WO
     const mR1 = r24[6]!;
     expect(mR1.team_a_name).toBe('T13');
     expect(mR1.team_b_name).toBe('T14');
     const woOutcome = await handleSingleForfeit(db, mR1.fixture_id, mR1.team_b_id, 'T14 telat lebih dari 5 menit');
     expect(woOutcome.action).toBe('SINGLE_FORFEIT_RECORDED');
-    expect(woOutcome.score.team_a_score).toBe(1); // BO1 series target
+    expect(woOutcome.score.team_a_score).toBe(3);
     expect(woOutcome.score.team_b_score).toBe(0);
     expect(woOutcome.winner_team_id).toBe(mR1.team_a_id);
 
-    // Remaining 24 Besar matches: odd-indexed team (T01, T03, ... T23) wins.
+    // Remaining Pendahuluan matches: M1 + M2 BO2 aggregate
     for (let i = 0; i < r24.length; i++) {
       const fx = r24[i]!;
       if (i === 0 || i === 6) continue; // already resolved above
-      const winnerIsA = i < 6 ? (i + 1) % 2 === 0 : true; // left: T02? no — see below
-      // Left bracket pairs: (T01,T02) (T03,T04) ... (T11,T12): team_a wins.
-      // Right bracket pairs: (T13,T14) (T15,T16) ... (T23,T24): team_a wins
-      // EXCEPT (T15,T16) where team_b (T16) wins, and (T17,T18) → T17, ...
-      // For simplicity team_a wins everywhere except match index 7 (T15 vs T16).
       const aWins = i !== 7;
-      await recordGame(db, fx.fixture_id, 1, aWins ? 2 : 1, aWins ? 1 : 2);
+      await recordBo2Match(db, fx.fixture_id, aWins ? 2 : 1, aWins ? 1 : 2, 1, 1);
     }
 
-    // Phase 1 pending check: !startknockout while matches are unfinished.
-    // (All 12 are now resolved, so skip; covered by the DRAW_REQUIRED test below.)
-
     // =====================================================================
-    // PHASE 2 — 12 Besar
+    // PHASE 2 — 12 Besar (BO2 Agregat)
     // =====================================================================
     const adv2 = await advanceAvoidCityPhase(db, tournamentId);
     expect(adv2.action).toBe('ROUND_OF_12_CREATED');
@@ -218,26 +191,20 @@ describe('Avoid City full lifecycle: 24 -> 12 -> 6 Mini-Group -> SF -> 3rd Place
     ]);
 
     const r12 = await getRoundFixtures(db, tournamentId, 'ROUND_OF_12');
-    // Left advancers in slot order: T01, T03, T05, T07, T09, T11.
-    // M12-L1 = T01 vs T03 (T03 wins), M12-L2 = T05 vs T07 (T07 wins),
-    // M12-L3 = T09 vs T11 (T11 wins).
-    // Right advancers: T13, T16, T17, T19, T21, T23 (T16 beat T15 in 24 Besar).
-    // M12-R1 = T13 vs T16 (T16 wins), M12-R2 = T17 vs T19 (T17 wins),
-    // M12-R3 = T21 vs T23 (T23 wins).
     expect(r12.map((f) => `${f.team_a_name} v ${f.team_b_name}`)).toEqual([
       'T01 v T03', 'T05 v T07', 'T09 v T11',
       'T13 v T16', 'T17 v T19', 'T21 v T23',
     ]);
 
-    await recordGame(db, r12[0]!.fixture_id, 1, 1, 3); // T03
-    await recordGame(db, r12[1]!.fixture_id, 1, 2, 4); // T07
-    await recordGame(db, r12[2]!.fixture_id, 1, 0, 2); // T11
-    await recordGame(db, r12[3]!.fixture_id, 1, 1, 2); // T16
-    await recordGame(db, r12[4]!.fixture_id, 1, 3, 1); // T17
-    await recordGame(db, r12[5]!.fixture_id, 1, 2, 3); // T23
+    await recordBo2Match(db, r12[0]!.fixture_id, 1, 3, 1, 1); // T03 (2-4)
+    await recordBo2Match(db, r12[1]!.fixture_id, 2, 4, 0, 0); // T07 (2-4)
+    await recordBo2Match(db, r12[2]!.fixture_id, 0, 2, 1, 1); // T11 (1-3)
+    await recordBo2Match(db, r12[3]!.fixture_id, 1, 2, 0, 0); // T16 (1-2)
+    await recordBo2Match(db, r12[4]!.fixture_id, 3, 1, 0, 0); // T17 (3-1)
+    await recordBo2Match(db, r12[5]!.fixture_id, 2, 3, 1, 1); // T23 (3-4)
 
     // =====================================================================
-    // PHASE 3 — 6 Besar Mini-Groups (Grup X = left winners, Grup Y = right)
+    // PHASE 3 — 6 Besar Mini-Groups (BO2 Agregat: 3 pts win, 0 pts loss, no draws)
     // =====================================================================
     const adv3 = await advanceAvoidCityPhase(db, tournamentId);
     expect(adv3.action).toBe('MINI_GROUP_CREATED');
@@ -246,7 +213,7 @@ describe('Avoid City full lifecycle: 24 -> 12 -> 6 Mini-Group -> SF -> 3rd Place
       { groupCode: 'Y', teams: ['T16', 'T17', 'T23'] },
     ]);
 
-    // 3 GROUP fixtures per group (round-robin), draws allowed.
+    // 3 GROUP fixtures per group (BO2 Agregat, no draws allowed).
     const groupFixturesRes = await db.execute({
       sql: `SELECT f.id, f.group_id, g.group_code, ta.team_name AS a, tb.team_name AS b
             FROM fixtures f
@@ -268,31 +235,34 @@ describe('Avoid City full lifecycle: 24 -> 12 -> 6 Mini-Group -> SF -> 3rd Place
     });
     expect(groupFixtures).toHaveLength(6);
 
-    // Grup X: T03-T07 1-1 (DRAW allowed, 1 pt each), T03-T11 2-0, T07-T11 1-0.
+    // Grup X: T03 beats T07 via Golden Goal after 1-1 aggregate (3 pts T03, GF/GA stays 1-1);
+    // T03 beats T11 3-0 agg; T07 beats T11 2-0 agg.
     for (const fx of groupFixtures.filter((f) => f.groupCode === 'X')) {
-      if (fx.a === 'T03' && fx.b === 'T07') await recordGroupResult(db, fx.id, 1, 1);
-      else if (fx.a === 'T07' && fx.b === 'T03') await recordGroupResult(db, fx.id, 1, 1);
-      else if (fx.a === 'T03' && fx.b === 'T11') await recordGroupResult(db, fx.id, 2, 0);
-      else if (fx.a === 'T11' && fx.b === 'T03') await recordGroupResult(db, fx.id, 0, 2);
-      else if (fx.a === 'T07' && fx.b === 'T11') await recordGroupResult(db, fx.id, 1, 0);
-      else if (fx.a === 'T11' && fx.b === 'T07') await recordGroupResult(db, fx.id, 0, 1);
-    }
-
-    // Grup Y: T16 wins both; T17 vs T23 decided by WO (T23 forfeits) —
-    // GROUP WO = 3-0 and +3 points (WO tolerance 5 minutes, wo_goals 3-0).
-    for (const fx of groupFixtures.filter((f) => f.groupCode === 'Y')) {
-      const teamNameToId = (name: string) => teamIds[Number(name.slice(1)) - 1]!;
-      if (fx.a === 'T16' && fx.b === 'T17') await recordGroupResult(db, fx.id, 2, 0);
-      else if (fx.a === 'T17' && fx.b === 'T16') await recordGroupResult(db, fx.id, 0, 2);
-      else if (fx.a === 'T16' && fx.b === 'T23') await recordGroupResult(db, fx.id, 1, 0);
-      else if (fx.a === 'T23' && fx.b === 'T16') await recordGroupResult(db, fx.id, 0, 1);
-      else if ((fx.a === 'T17' && fx.b === 'T23') || (fx.a === 'T23' && fx.b === 'T17')) {
-        const forfeiting = fx.a === 'T23' ? teamNameToId('T23') : teamNameToId('T23');
-        await handleSingleForfeit(db, fx.id, forfeiting, 'T23 tidak hadir melebihi toleransi 5 menit');
+      if ((fx.a === 'T03' && fx.b === 'T07') || (fx.a === 'T07' && fx.b === 'T03')) {
+        const aIsT03 = fx.a === 'T03';
+        await recordBo2Match(db, fx.id, 1, 0, 0, 1, aIsT03 ? [1, 0] : [0, 1]);
+      } else if ((fx.a === 'T03' && fx.b === 'T11') || (fx.a === 'T11' && fx.b === 'T03')) {
+        const aIsT03 = fx.a === 'T03';
+        await recordBo2Match(db, fx.id, aIsT03 ? 2 : 0, aIsT03 ? 0 : 2, aIsT03 ? 1 : 0, aIsT03 ? 0 : 1);
+      } else {
+        const aIsT07 = fx.a === 'T07';
+        await recordBo2Match(db, fx.id, aIsT07 ? 1 : 0, aIsT07 ? 0 : 1, aIsT07 ? 1 : 0, aIsT07 ? 0 : 1);
       }
     }
 
-    // Standings check (Grup X): T03 4 pts (GD +2) > T07 4 pts (GD +1) > T11 0.
+    // Grup Y: T16 wins both; T17 vs T23 decided by WO (T23 forfeits) -> 3-0 and +3 points.
+    for (const fx of groupFixtures.filter((f) => f.groupCode === 'Y')) {
+      const teamNameToId = (name: string) => teamIds[Number(name.slice(1)) - 1]!;
+      if (fx.a === 'T16' && fx.b === 'T17') await recordBo2Match(db, fx.id, 2, 0, 0, 0);
+      else if (fx.a === 'T17' && fx.b === 'T16') await recordBo2Match(db, fx.id, 0, 2, 0, 0);
+      else if (fx.a === 'T16' && fx.b === 'T23') await recordBo2Match(db, fx.id, 1, 0, 0, 0);
+      else if (fx.a === 'T23' && fx.b === 'T16') await recordBo2Match(db, fx.id, 0, 1, 0, 0);
+      else if ((fx.a === 'T17' && fx.b === 'T23') || (fx.a === 'T23' && fx.b === 'T17')) {
+        await handleSingleForfeit(db, fx.id, teamNameToId('T23'), 'T23 tidak hadir melebihi toleransi 5 menit');
+      }
+    }
+
+    // Standings check (Grup X): T03 6 pts (GD +3) > T07 3 pts (GD +2) > T11 0 pts; NO draws!
     const groupsRes = await db.execute({
       sql: `SELECT g.id, g.group_code FROM groups g JOIN group_draws gd ON g.draw_id = gd.id
             WHERE gd.tournament_id = ? AND gd.algorithm = ? ORDER BY g.display_order`,
@@ -302,9 +272,10 @@ describe('Avoid City full lifecycle: 24 -> 12 -> 6 Mini-Group -> SF -> 3rd Place
     const groupYId = String((groupsRes.rows[1] as Record<string, unknown>).id);
     const standingsX = await recalculateAndPersistGroupStandings(db, tournamentId, groupXId);
     expect(standingsX.map((s) => s.team_name)).toEqual(['T03', 'T07', 'T11']);
-    expect(standingsX[0]!.points).toBe(4);
-    expect(standingsX[1]!.points).toBe(4);
-    expect(standingsX[1]!.draws).toBe(1); // the 1-1 draw earned a point
+    expect(standingsX[0]!.points).toBe(6);
+    expect(standingsX[1]!.points).toBe(3);
+    expect(standingsX[0]!.draws).toBe(0); // Golden Goal decider gives 3/0, never 1-pt draw
+    expect(standingsX[0]!.goals_for).toBe(4); // 1 (from GG match M1+M2) + 3 (vs T11) = 4 (GG goal not added)
     const standingsY = await recalculateAndPersistGroupStandings(db, tournamentId, groupYId);
     expect(standingsY.map((s) => s.team_name)).toEqual(['T16', 'T17', 'T23']);
     expect(standingsY[1]!.points).toBe(3); // WO win = 3 points (3-0)
@@ -379,10 +350,11 @@ describe('Avoid City full lifecycle: 24 -> 12 -> 6 Mini-Group -> SF -> 3rd Place
 
   it('reports pending fixtures while a phase is unfinished instead of advancing', async () => {
     const r24 = await getRoundFixtures(db, tournamentId, 'ROUND_OF_24');
-    // Resolve only the first 11 matches; leave the last one open.
+    // Resolve only the first 11 matches (both BO2 games); leave the last one open (play only M1).
     for (let i = 0; i < r24.length - 1; i++) {
-      await recordGame(db, r24[i]!.fixture_id, 1, 2, 1);
+      await recordBo2Match(db, r24[i]!.fixture_id, 2, 1, 0, 0);
     }
+    await recordGame(db, r24[r24.length - 1]!.fixture_id, 1, 2, 1); // M1 only -> must remain incomplete!
     const adv = await advanceAvoidCityPhase(db, tournamentId);
     expect(adv.action).toBe('ROUND_OF_24_IN_PROGRESS');
     expect(adv.message).toContain('1');
@@ -409,13 +381,13 @@ describe('Avoid City full lifecycle: 24 -> 12 -> 6 Mini-Group -> SF -> 3rd Place
       'T07 v T08', 'T09 v T10', 'T11 v T12',
     ]);
 
-    // Winners: left = T02, T03, T05; right = T08, T09, T11.
-    await recordGame(db2, r12[0]!.fixture_id, 1, 1, 2); // T02
-    await recordGame(db2, r12[1]!.fixture_id, 1, 3, 1); // T03
-    await recordGame(db2, r12[2]!.fixture_id, 1, 5, 4); // T05
-    await recordGame(db2, r12[3]!.fixture_id, 1, 0, 2); // T08
-    await recordGame(db2, r12[4]!.fixture_id, 1, 9, 8); // T09
-    await recordGame(db2, r12[5]!.fixture_id, 1, 3, 1); // T11
+    // Winners: left = T02, T03, T05; right = T08, T09, T11 (BO2).
+    await recordBo2Match(db2, r12[0]!.fixture_id, 1, 2, 0, 0); // T02
+    await recordBo2Match(db2, r12[1]!.fixture_id, 3, 1, 0, 0); // T03
+    await recordBo2Match(db2, r12[2]!.fixture_id, 5, 4, 0, 0); // T05
+    await recordBo2Match(db2, r12[3]!.fixture_id, 0, 2, 0, 0); // T08
+    await recordBo2Match(db2, r12[4]!.fixture_id, 9, 8, 0, 0); // T09
+    await recordBo2Match(db2, r12[5]!.fixture_id, 3, 1, 0, 0); // T11
 
     const adv3 = await advanceAvoidCityPhase(db2, tid);
     expect(adv3.action).toBe('MINI_GROUP_CREATED');
@@ -424,7 +396,7 @@ describe('Avoid City full lifecycle: 24 -> 12 -> 6 Mini-Group -> SF -> 3rd Place
       { groupCode: 'Y', teams: ['T08', 'T09', 'T11'] },
     ]);
 
-    // Grup X: identical triangle (each team wins 2-1 once).
+    // Grup X: identical triangle (each team wins 2-1 aggregate once).
     const gfRes = await db2.execute({
       sql: `SELECT f.id, g.group_code, ta.team_name AS a, tb.team_name AS b
             FROM fixtures f JOIN groups g ON f.group_id = g.id
@@ -442,21 +414,21 @@ describe('Avoid City full lifecycle: 24 -> 12 -> 6 Mini-Group -> SF -> 3rd Place
     for (const fx of gf) {
       if (fx.groupCode === 'X') {
         const pair = [fx.a, fx.b].sort().join('-');
-        // T02 beats T03; T03 beats T05; T05 beats T02 — all 2-1.
+        // T02 beats T03; T03 beats T05; T05 beats T02 — all 2-1 aggregate (M1 2-1, M2 0-0).
         const scoreMap: Record<string, [number, number]> = {
           'T02-T03': fx.a === 'T02' ? [2, 1] : [1, 2],
           'T03-T05': fx.a === 'T03' ? [2, 1] : [1, 2],
           'T02-T05': fx.a === 'T02' ? [1, 2] : [2, 1],
         };
         const [sa, sb] = scoreMap[pair]!;
-        await recordGroupResult(db2, fx.id, sa, sb);
+        await recordBo2Match(db2, fx.id, sa, sb, 0, 0);
       } else {
         // Grup Y clean: T09 champion, T08 runner-up.
         if (fx.a === 'T09' || fx.b === 'T09') {
-          await recordGroupResult(db2, fx.id, fx.a === 'T09' ? 2 : 0, fx.a === 'T09' ? 0 : 2);
+          await recordBo2Match(db2, fx.id, fx.a === 'T09' ? 2 : 0, fx.a === 'T09' ? 0 : 2, 0, 0);
         } else {
           // T08 vs T11: T08 wins.
-          await recordGroupResult(db2, fx.id, fx.a === 'T08' ? 1 : 0, fx.a === 'T08' ? 0 : 1);
+          await recordBo2Match(db2, fx.id, fx.a === 'T08' ? 1 : 0, fx.a === 'T08' ? 0 : 1, 0, 0);
         }
       }
     }

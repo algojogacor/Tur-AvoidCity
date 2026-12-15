@@ -55,6 +55,8 @@ export interface KoEvidenceInput {
   submittedByDelegateId: string | null;
   mediaAssetId?: string | null;
   sourceMessageId?: string | null;
+  /** SHA-256 hash of raw screenshot bytes to reject duplicate screenshot reprocessing. */
+  imageSha256?: string | null;
   extractionJson?: string | null;
 }
 
@@ -63,10 +65,10 @@ export interface KoEvidenceOutcome {
     | 'GAME_APPLIED'        // result recorded, series continues
     | 'SERIES_COMPLETE'     // result recorded, series ended
     | 'SERIES_ALREADY_COMPLETE' // photo arrived after series end -> ignored
-    | 'DUPLICATE';          // same slot, same score already recorded (idempotent resend)
+    | 'DUPLICATE';          // same slot, same score or same screenshot already recorded (idempotent resend)
   gameNumber: number;
   seriesScore: { team_a: number; team_b: number };
-  seriesFormat: 'BO1' | 'BO3' | 'BO5';
+  seriesFormat: 'BO1' | 'BO2' | 'BO3' | 'BO5';
   targetWins: number;
   winnerTeamId: string | null;
   nextGameNumber: number | null;
@@ -91,7 +93,7 @@ export async function deriveOpenGameSlot(
   if (!series) return null;
 
   const gamesRes = await db.execute({
-    sql: `SELECT game_number, winner_team_id, is_draw FROM games
+    sql: `SELECT game_number, winner_team_id, is_draw, status FROM games
           WHERE fixture_id = ? AND series_id IS NOT NULL
           ORDER BY game_number ASC`,
     args: [fixtureId],
@@ -103,11 +105,21 @@ export async function deriveOpenGameSlot(
     const gameNumber = Number(row.game_number);
     const winner = row.winner_team_id ? String(row.winner_team_id) : null;
     const isDraw = Number(row.is_draw) === 1;
+    const status = String(row.status ?? '');
+
+    if (series.format === 'BO2' && (gameNumber === 1 || gameNumber === 2)) {
+      // BO2 regular games (M1/M2) are allowed to end in an in-game draw;
+      // any COMPLETED/WALKOVER row decides that slot without replay.
+      if (status === 'COMPLETED' || status === 'WALKOVER') {
+        decided.add(gameNumber);
+      }
+      continue;
+    }
+
     if (winner) {
       decided.add(gameNumber);
     } else if (isDraw) {
-      // tied game: slot stays open for the replay; only ONE tied slot is ever
-      // open because a decisive photo consumes it before another is derived
+      // tied game (BO1/BO3/BO5 or BO2 Golden Goal): slot stays open for replay
       tiedPending = gameNumber;
     }
   }
@@ -140,7 +152,7 @@ export async function getKoSeriesContext(
   teamAName: string;
   teamBName: string;
   roundCode: string;
-  format: 'BO1' | 'BO3' | 'BO5';
+  format: 'BO1' | 'BO2' | 'BO3' | 'BO5';
   targetWins: number;
   status: string;
   gameWinsA: number;
@@ -171,7 +183,7 @@ export async function getKoSeriesContext(
     teamAName: String(r.team_a_name),
     teamBName: String(r.team_b_name),
     roundCode: String(r.round_code || ''),
-    format: (String(r.format) as 'BO1' | 'BO3' | 'BO5'),
+    format: (String(r.format) as 'BO1' | 'BO2' | 'BO3' | 'BO5'),
     targetWins: Number(r.target_wins),
     status: String(r.status),
     gameWinsA: Number(r.team_a_game_wins),
@@ -339,6 +351,61 @@ export async function applyKoGameEvidence(
       }
       const gameNumber = slot.gameNumber;
 
+      // Guard 1b (exact screenshot / message idempotency):
+      // Prevents double-counting M1 as M2 (or double-counting GK saves) when the
+      // exact same screenshot asset/message/bytes is reprocessed while the series is still open.
+      if (input.sourceMessageId || input.mediaAssetId || input.imageSha256) {
+        const prevEvRes = await (tx as unknown as Client).execute({
+          sql: `SELECT id, game_number, media_asset_id, source_message_id,
+                       extracted_team_a_score, extracted_team_b_score, extraction_json
+                FROM ko_game_evidence
+                WHERE fixture_id = ? AND status = 'APPLIED'
+                ORDER BY game_number ASC`,
+          args: [input.fixtureId],
+        });
+        for (const r of prevEvRes.rows as unknown as Array<Record<string, unknown>>) {
+          const sameSource =
+            Boolean(input.sourceMessageId) &&
+            r.source_message_id !== null &&
+            String(r.source_message_id) === input.sourceMessageId;
+          const sameAsset =
+            Boolean(input.mediaAssetId) &&
+            r.media_asset_id !== null &&
+            String(r.media_asset_id) === input.mediaAssetId;
+
+          let prevSha: string | null = null;
+          if (input.imageSha256 && r.extraction_json) {
+            try {
+              const parsedEx = JSON.parse(String(r.extraction_json)) as { image_sha256?: string };
+              prevSha = parsedEx.image_sha256 ?? null;
+            } catch {
+              prevSha = null;
+            }
+          }
+          const sameImageAndScore =
+            Boolean(input.imageSha256) &&
+            prevSha === input.imageSha256 &&
+            Number(r.extracted_team_a_score) === input.teamAScore &&
+            Number(r.extracted_team_b_score) === input.teamBScore;
+
+          if (sameSource || sameAsset || sameImageAndScore) {
+            const dupGameNo = Number(r.game_number ?? gameNumber);
+            await tx.commit();
+            return {
+              status: 'DUPLICATE',
+              gameNumber: dupGameNo,
+              seriesScore,
+              seriesFormat: ctx.format,
+              targetWins: ctx.targetWins,
+              winnerTeamId: null,
+              nextGameNumber: null,
+              evidenceId: String(r.id),
+              message: `ℹ️ Screenshot game ke-${dupGameNo} yang sama (${input.teamAScore}-${input.teamBScore}) sudah tercatat sebelumnya. Tidak dihitung ulang.`,
+            };
+          }
+        }
+      }
+
       // Guard 2 (slot-scoped duplicate): the derived slot only ever holds a
       // TIED pending-replay result (decisive slots are skipped by the
       // derivation). A decisive photo with the same tied score pair as the
@@ -449,10 +516,11 @@ export async function getSeriesProgress(db: Client, fixtureId: string) {
   const ctx = await getKoSeriesContext(db, fixtureId);
   if (!ctx) return null;
   const progress = evaluateSeriesProgress(ctx.format, ctx.gameWinsA, ctx.gameWinsB);
+  const isComplete = ctx.status === 'COMPLETED' || progress.is_complete;
   return {
     ...ctx,
-    is_complete: progress.is_complete,
-    nextNeededGame: progress.is_complete
+    is_complete: isComplete,
+    nextNeededGame: isComplete
       ? null
       : await deriveOpenGameSlot(db, fixtureId),
   };

@@ -1166,8 +1166,8 @@ export function registerTournamentCommands(
       const blocks: string[] = [];
 
       for (const [algorithm, title] of [
-        [AVOID_CITY_META_ALGORITHMS.BESAR_24, 'BABAK 24 BESAR (BO1 — 7 MENIT)'],
-        [AVOID_CITY_META_ALGORITHMS.BESAR_12, 'BABAK 12 BESAR (BO1 — 7 MENIT)'],
+        [AVOID_CITY_META_ALGORITHMS.BESAR_24, 'BABAK PENDAHULUAN (BO2 AGREGAT — 2x6 MENIT)'],
+        [AVOID_CITY_META_ALGORITHMS.BESAR_12, 'BABAK 12 BESAR (BO2 AGREGAT — 2x6 MENIT)'],
       ] as const) {
         const metaRes = await db.execute({
           sql: 'SELECT result_json FROM group_draws WHERE tournament_id = ? AND algorithm = ? ORDER BY created_at DESC LIMIT 1',
@@ -1200,7 +1200,7 @@ export function registerTournamentCommands(
           formatAvoidCityBracketTree({
             tournamentName,
             roundTitle: title,
-            systemLabel: 'BO1 7 menit',
+            systemLabel: 'BO2 Agregat (2x6 menit)',
             leftBracket: decorate(draw.left_bracket),
             rightBracket: decorate(draw.right_bracket),
           })
@@ -1479,6 +1479,8 @@ export function registerTournamentCommands(
           COALESCE(s.team_a_game_wins, (SELECT gm.team_a_score FROM games gm WHERE gm.fixture_id = f.id ORDER BY gm.game_number DESC LIMIT 1)) as team_a_score,
           COALESCE(s.team_b_game_wins, (SELECT gm.team_b_score FROM games gm WHERE gm.fixture_id = f.id ORDER BY gm.game_number DESC LIMIT 1)) as team_b_score,
           COALESCE((SELECT gm.is_walkover FROM games gm WHERE gm.fixture_id = f.id ORDER BY gm.game_number DESC LIMIT 1), 0) as is_walkover,
+          s.format as series_format,
+          (SELECT COUNT(*) FROM games gm WHERE gm.fixture_id = f.id AND gm.status = 'COMPLETED' AND gm.is_walkover = 0) as played_games_count,
           tca.contact_phone as team_a_contact_phone,
           tcb.contact_phone as team_b_contact_phone,
           (SELECT raw_address FROM whatsapp_identities WHERE delegate_id = ta.delegate_id ORDER BY is_primary DESC, created_at ASC LIMIT 1) as delegate_a_address,
@@ -1552,6 +1554,8 @@ export function registerTournamentCommands(
         teamBDelegateJid: jidB,
         teamAContactDisplay: contactDisplayA,
         teamBContactDisplay: contactDisplayB,
+        seriesFormat: isAvoidCitySchedule && r.series_format ? String(r.series_format) : null,
+        playedGamesCount: r.played_games_count !== null && r.played_games_count !== undefined ? Number(r.played_games_count) : null,
         status: r.fixture_status ? String(r.fixture_status) : null,
         teamAScore: scoreA,
         teamBScore: scoreB,
@@ -1829,8 +1833,8 @@ export function registerTournamentCommands(
             `──────────────────────────────`,
             `📌 *Nama:* ${tournament.name}`,
             `🆔 *ID:* \`${tournament.id}\``,
-            `📊 *Format:* ${isAvoidCity ? 'AVOID CITY (24 Besar ➔ 12 Besar ➔ 6 Besar Mini-Grup ➔ SF & Final BO3)' : 'Babak Grup + Knockout (D-008)'}`,
-            `⚙️ *Sistem:* ${isAvoidCity ? 'BO1 7 menit • 20.00 WIB • WO 5 menit' : 'Standar Gojiha'}`,
+            `📊 *Format:* ${isAvoidCity ? 'AVOID CITY (17 Tim: Pendahuluan ➔ 12 Besar ➔ 6 Besar Mini-Grup BO2 Agregat ➔ SF & Final BO3 Live)' : 'Babak Grup + Knockout (D-008)'}`,
+            `⚙️ *Sistem:* ${isAvoidCity ? 'BO2 Agregat (2x6 menit, GG 5 menit) • 19.00–22.00 WIB • WO 5 menit' : 'Standar Gojiha'}`,
             `⚙️ *Status:* DRAFT / REGISTRATION`,
             ``,
             isAvoidCity
@@ -1961,27 +1965,27 @@ export function registerTournamentCommands(
           });
           const bracketTreeBase = formatAvoidCityBracketTree({
             tournamentName,
-            roundTitle: 'BABAK 24 BESAR (BO1 — 7 MENIT)',
-            systemLabel: 'BO1 7 menit',
+            roundTitle: 'BABAK PENDAHULUAN (BO2 AGREGAT — 2x6 MENIT)',
+            systemLabel: 'BO2 Agregat (2x6 menit)',
             leftBracket: drawResult.left_bracket.map(slotToItem),
             rightBracket: drawResult.right_bracket.map(slotToItem),
           });
-          const under24Notice = drawResult.total_teams < 24
-            ? [
-                '',
-                `💰 *Penyesuaian Prizepool (< 24 Tim):* Total *${drawResult.total_teams} tim* (${24 - drawResult.total_teams} slot kosong × Rp 12.000 = -Rp ${((24 - drawResult.total_teams) * 12_000).toLocaleString('id-ID')}) ➔ Total hadiah menjadi *Rp ${(300_000 - (24 - drawResult.total_teams) * 12_000).toLocaleString('id-ID')}*.`,
-                `ℹ️ _Karena peserta di bawah 24 tim, penyesuaian format & rule resmi diumumkan panitia._`,
-              ].join('\n')
-            : '';
-          const bracketTree = `${bracketTreeBase}${under24Notice}`;
+          const prelimCount =
+            drawResult.left_bracket.filter((s) => s.type === 'MATCH').length +
+            drawResult.right_bracket.filter((s) => s.type === 'MATCH').length;
+          const formatSummary = [
+            '',
+            `🏅 *Format Final (${drawResult.total_teams} Tim):* ${prelimCount} match Pendahuluan BO2 Agregat (2x6 menit, seri lanjut Golden Goal 5 menit) + ${drawResult.byes} BYE langsung Babak 12 Besar • Prizepool Final: *Rp216.000*.`,
+          ].join('\n');
+          const bracketTree = `${bracketTreeBase}${formatSummary}`;
 
           if (deps.sender) {
             await deps.sender.sendText(ctx.message.chat_id, bracketTree);
             return {
               success: true,
               responseText: alreadyDrawn
-                ? `ℹ️ Pengundian 24 Besar sudah pernah dilakukan (${drawResult.total_teams} tim). Ketik *!bracket* jika ingin mengirim ulang gambar bracket.`
-                : `✅ Pengundian 24 Besar selesai! ${createdFixtures} pertandingan BO1 dibuat dan diumumkan ke grup.`,
+                ? `ℹ️ Pengundian sudah pernah dilakukan (${drawResult.total_teams} tim). Ketik *!bracket* jika ingin mengirim ulang gambar bracket.`
+                : `✅ Pengundian Pendahuluan selesai! ${createdFixtures} pertandingan BO2 Agregat dibuat dan diumumkan ke grup.`,
               postReply: !alreadyDrawn
                 ? async () => {
                     await publishAvoidCityBracketIfChanged({
@@ -2466,7 +2470,7 @@ export function registerTournamentCommands(
           `🏆 *STATUS TURNAMEN: ${tourneyName}*\n\n` +
           `📌 *Status Saat Ini:* ${statusMsg}\n` +
           `👥 *Slot Tim Terdaftar:* ${totalTeams} / ${maxSlot} Tim\n` +
-          `⚔️ *Format:* Knockout 24 Besar ➔ 12 Besar ➔ 6 Besar (Mini-Grup X & Y) ➔ Semifinal & Final (BO3 Live)\n` +
+          `⚔️ *Format:* 17 Tim: Pendahuluan (5 match, 7 BYE) ➔ 12 Besar ➔ 6 Besar Mini-Grup X & Y (BO2 Agregat) ➔ Semifinal & Final (BO3 Live)\n` +
           `📲 *Daftar / Ubah Roster:* Hubungi Admin WA *${AVOID_CITY_ADMIN_WA} (Arya)*\n\n` +
           `Menu perintah yang dapat digunakan:\n` +
           `• *!teams* / *!team* - Melihat daftar tim terdaftar\n` +
@@ -3102,54 +3106,63 @@ export function registerTournamentCommands(
       }
     } catch {}
 
-    // AVOID_CITY: official ruleset grounded in docs/avoid-city/RULESBOOK.md —
-    // the WO tolerance here is the 5-minute window enforced by the config.
+    // AVOID_CITY: keputusan format final Arya & Benned (15 Desember 2026)
     if (await checkAvoidCityMode()) {
       return {
         success: true,
         responseText: [
           `📜 *REGULASI RESMI — ${tournamentTitle}*`,
           `──────────────────────────────`,
-          `1. 👥 *Peserta & Roster:*`,
-          `   • Kuota: *24 Tim* (First Come, First Serve) • HTM: *Rp 12.000/tim* (QRIS).`,
-          `   • Roster: *5 Pemain Inti + Maks. 4 Cadangan* (total maks. 9 pemain).`,
-          `   • Wajib bermain sesuai *Nickname & UID terdaftar* — pemain joki/UID tidak terdaftar = *DISKUALIFIKASI*.`,
-          `   • 🚫 *Dilarang hero/karakter kembar dalam 1 tim* saat pertandingan berlangsung.`,
-          `   • Perubahan roster via Admin (WA ${AVOID_CITY_ADMIN_WA}, Arya) — bukan via bot.`,
+          `1. 👥 *Peserta & Roster (17 Tim Final):*`,
+          `   • Peserta final: *17 Tim* • HTM: *Rp 12.000/tim* (QRIS).`,
+          `   • Roster: *5 Pemain Inti + Maks. 4 Cadangan* (maks. 9 pemain), *Nickname & UID* wajib sesuai data terdaftar.`,
+          `   • Satu komunitas boleh menurunkan lebih dari 1 tim, tetapi *1 pemain/UID tidak boleh bermain untuk 2 tim*.`,
+          `   • 🚫 *Dilarang hero/karakter kembar* dalam 1 tim saat pertandingan berlangsung.`,
+          `   • Cheat, mod, joki, atau UID tidak terdaftar = *DISKUALIFIKASI LANGSUNG*, hadiah ditahan, & dilarang ikut turnamen Flash Peak berikutnya.`,
+          `   • Cek kontak perwakilan resmi tim dengan *!nomor* (ubah roster/kendala: Admin WA ${AVOID_CITY_ADMIN_WA} Arya).`,
           ``,
-          `2. ⚔️ *Format Pertandingan:*`,
-          `   • *24 Besar & 12 Besar:* Knockout Bagan Kiri (12 tim / 6 match) & Bagan Kanan (12 tim / 6 match). BO1, durasi *7 menit*.`,
-          `   • *Tidak ada seri:* skor seri saat 7 menit berakhir = *Golden Goal* (1 gol = menang); masih seri = *Rematch*.`,
-          `   • *6 Besar (Fase Mini-Grup):* 6 pemenang dibagi 2 grup (@3 tim): *Grup X* (3 pemenang Bagan Kiri) & *Grup Y* (3 pemenang Bagan Kanan).`,
-          `     - Sistem Round-Robin BO1 (7 menit, tiap tim main 2x). *Seri sah:* Menang = 3 • Seri = 1 • Kalah = 0 poin.`,
-          `     - *Kelolosan:* *Top 2 tiap grup* (Juara Grup & Runner-up, total 4 tim) lolos ke Semifinal untuk memperebutkan *Juara 1, 2 & 3*.`,
-          `     - *Tie-Breaker Grup:* 1. Poin ➔ 2. Selisih Gol (GD) ➔ 3. Produktivitas Gol (GF) ➔ 4. Head-to-Head ➔ 5. Segitiga Seri Identik = *1 Match Golden Goal 3 Menit*.`,
-          `   • *Semifinal (Silang), 3rd Place & Grand Final (LIVE):*`,
+          `2. ⚔️ *Struktur & Format Pertandingan:*`,
+          `   • *Babak Pendahuluan (17 Tim):* 10 tim memainkan *5 match BO2 Agregat* • *7 tim mendapat BYE* hasil drawing dan langsung masuk Babak 12 Besar.`,
+          `   • *Babak 12 Besar:* 5 pemenang pendahuluan + 7 tim BYE = 12 tim memainkan *6 match BO2 Agregat*.`,
+          `   • *Aturan BO2 Agregat (Pendahuluan, 12 Besar & Mini-Grup X/Y):*`,
+          `     - Setiap match terdiri dari *2 game*, masing-masing *6 menit* (*2x6 menit*).`,
+          `     - Pemenang ditentukan dari *total gol agregat* game 1 (M1) + game 2 (M2).`,
+          `     - Bila agregat seri setelah game 2, lanjut *Golden Goal 5 menit* dengan *kick-off acak*; gol pertama menentukan pemenang.`,
+          `     - Pemain boleh diganti di antara game 1 & game 2, hanya dari roster terdaftar tim sendiri.`,
+          `     - *Disconnect:* pertandingan tetap lanjut, tidak ada rematch hanya karena disconnect.`,
+          `   • *Babak 6 Besar (Mini-Grup X & Y):* 6 pemenang 12 Besar masuk *Grup X* (3 tim Bagan Kiri) & *Grup Y* (3 tim Bagan Kanan).`,
+          `     - Format sama: *BO2 Agregat (2 game x 6 menit)*, agregat seri lanjut *Golden Goal 5 menit* (kick-off acak).`,
+          `     - *Tidak ada hasil seri:* Menang = *3 poin* • Kalah = *0 poin*.`,
+          `     - *Klasemen Mini-Grup:* diurutkan dari 1. Poin ➔ 2. Selisih Gol Agregat (GD) ➔ 3. Gol Memasukkan (GF) ➔ 4. Head-to-Head. *Top 2* tiap grup lolos Semifinal.`,
+          `   • *Semifinal, Perebutan Juara 3 & Grand Final (LIVE TikTok AVOID):*`,
           `     - SF1: Juara Grup X vs Runner-up Grup Y • SF2: Juara Grup Y vs Runner-up Grup X.`,
           `     - Perebutan Juara 3: Kalah SF1 vs Kalah SF2 • Grand Final: Menang SF1 vs Menang SF2.`,
-          `     - Semua match fase ini *BO3* (first to 2 wins, 7 menit/game, game seri wajib replay) & disiarkan *LIVE STREAM*.`,
-          `   • _Jika Peserta < 24 Tim:_ Apabila jumlah tim tidak mencapai 24 tim, penyesuaian format & perubahan rule akan diumumkan menyusul oleh panitia (saat/sebelum Technical Meeting).`,
+          `     - Format *BO3 Live*, *6 menit/game*, menang 2 game duluan (*first to 2 wins*); game seri diulang. Disiarkan live di *TikTok AVOID*.`,
           ``,
-          `3. ⏰ *Jadwal & Waktu Tanding:*`,
-          `   • Kick-Off (24 Besar): Rabu, 16 Desember 2026, window *19.00–22.00 WIB*.`,
-          `   • 12 Besar: Kamis, 17 Des (19.00–22.00 WIB) • 6 Besar: Jumat, 18 Des (19.00–22.00 WIB) • SF, 3rd & Final: Sabtu, 19 Des 2026 (Live Stream mulai 20.00 WIB).`,
+          `3. ⏰ *Jadwal & Batas Waktu:*`,
+          `   • *Pendahuluan:* Rabu, 16 Des 2026 (jendela tanding *19.00–22.00 WIB*).`,
+          `   • *Babak 12 Besar:* Kamis, 17 Des 2026 (jendela tanding *19.00–22.00 WIB*).`,
+          `   • *Mini-Grup X/Y:* Jumat, 18 Des 2026 (jendela tanding *19.00–22.00 WIB*).`,
+          `   • *SF, Juara 3 & Grand Final:* Sabtu, 19 Des 2026 — Live TikTok AVOID dibuka *19.30 WIB*, match pertama *19.40 WIB* (perkiraan patokan: SF1 19.40 WIB • SF2 20.10 WIB • Juara 3 20.40 WIB • Grand Final 21.10 WIB • Selebrasi ~21.40 WIB; jam series berikutnya perkiraan mengikuti selesainya series sebelumnya, tim wajib standby sebelum patokan waktunya).`,
+          `   • Jam main pendahuluan/12 Besar/Mini-Grup sesuai kesepakatan kedua tim dalam jendela tanding dan *tidak wajib melaporkan jam kesepakatan* ke panitia.`,
           ``,
           `4. 🏠 *Room & Host:*`,
-          `   • Tim posisi *kiri/atas* pada jadwal = *Host Room* (atau kesepakatan kedua tim bila host terkendala kartu room).`,
-          `   • Semifinal & Final: room dibuat *Host/Streamer panitia*.`,
+          `   • Tim *kiri/atas* pada jadwal menjadi *Host Room*. Bila host terkendala room card, host dapat diganti sesuai kesepakatan kedua tim/panitia tanpa mengubah status tim kiri/atas sebagai tim pertama pada jadwal.`,
+          `   • Semifinal, Juara 3 & Grand Final: room dibuat Host/Streamer panitia.`,
           ``,
-          `5. ❌ *Keterlambatan & Jendela WO:*`,
-          `   • Jendela tanding & klaim WO dibuka pukul *19.00–22.00 WIB* (toleransi maksimal *5 MENIT* sejak pemanggilan/waktu janjian).`,
-          `   • Melewati itu tanpa konfirmasi sah, lawan berhak klaim WO dengan bukti screenshot lobi + chat pemanggilan.`,
-          `   • Pemenang WO tercatat menang *3–0*.`,
+          `5. ❌ *Keterlambatan, Batas 22.00 WIB & WO:*`,
+          `   • Toleransi keterlambatan *5 MENIT* sejak waktu janjian/pemanggilan (bukti screenshot lobi + chat pemanggilan; menang WO *3–0*).`,
+          `   • Screenshot hasil wajib dikirim ke grup resmi *sebelum pukul 22.00 WIB*. Bila sampai batas waktu tidak ada screenshot dari kedua tim & tidak ada kejelasan, *kedua tim dinyatakan kalah*.`,
+          `   • Keputusan WO/dispute dapat direkap & diputuskan panitia setelah pukul 22.00 WIB berdasarkan bukti yang tersedia.`,
           ``,
-          `6. 📸 *Pelaporan Skor & Stats Kiper:*`,
-          `   • *24, 12 & 6 Besar:* Kirim *screenshot papan skor akhir* ke grup WA dengan caption *[Babak/Grup] Tim A (Skor) vs (Skor) Tim B*.`,
-          `   • *Statistik Kiper (Semua Babak s.d. Final):* Dihitung khusus *tim yang menang* dan otomatis terbaca dari baris GK (*SIMPAN*) pada papan skor utama; rekap manual oleh panitia hanya dilakukan ketika pembacaan otomatis gagal.`,
-          `   • *Semifinal, 3rd Place & Grand Final (Live Stream):* Skor & stats kiper tetap dihitung; peserta *tidak perlu kirim screenshot* karena dicatat langsung oleh panitia dari room/live.`,
+          `6. 📸 *Screenshot, Agregat & Stats Kiper:*`,
+          `   • Wajib mengirim screenshot papan skor akhir *game 1 (M1)* dan *game 2 (M2)* (plus screenshot Golden Goal jika agregat seri). *Match tidak dianggap selesai hanya dari M1.*`,
+          `   • Contoh caption: \`M-L1 LV NIGHTMARE vs ASTRA LUMINA NOVA | M1 2-1 | M2 1-1 | Agregat 3-2\`.`,
+          `   • Agregat dihitung dari M1 + M2; Golden Goal hanya penentu pemenang bila agregat seri dan tidak mengubah agregat reguler.`,
+          `   • *Save Kiper:* Saves dari M1 dan M2 dihitung otomatis dari baris GK (*SIMPAN/SAVES*) papan skor utama (rekap manual panitia *!setgk* bila pembacaan otomatis gagal). SF/Juara 3/Grand Final Live dicatat panitia.`,
           `──────────────────────────────`,
-          `💰 *Prizepool:* Total Rp 300.000 (Juara 1 Rp 150.000 • Juara 2 Rp 90.000 • Juara 3 Rp 60.000)`,
-          `   • _Penyesuaian Kuota:_ Prizepool Rp 300.000 berlaku untuk 24 tim penuh. Jika peserta di bawah 24 tim, total hadiah disesuaikan berkurang sebesar Rp 12.000 per slot kosong (contoh: jika hanya 20 tim, hadiah turun Rp 48.000 menjadi Rp 252.000).`,
+          `💰 *Prizepool Final:* Total *Rp216.000* (*Juara 1* Rp108.000 • *Juara 2* Rp65.000 • *Juara 3* Rp43.000).`,
+          `   • Hadiah dikirim ke kapten tim pemenang maksimal *14 hari kerja* (bukti transfer disimpan panitia).`,
           `📞 *Kontak Panitia:* Arya ${AVOID_CITY_ADMIN_WA} • Benned 0813-7274-7250`,
         ].join('\n'),
       };
@@ -4460,7 +4473,7 @@ export function registerTournamentCommands(
             const msg = [
               `⚔️ *BABAK 12 BESAR RESMI DIMULAI — ${tournamentName.toUpperCase()}*`,
               `──────────────────────────────`,
-              `🏅 *Sistem:* BO1 — 7 Menit (seri = Golden Goal / Rematch)`,
+              `🏅 *Sistem:* BO2 Agregat — 2 Game x 6 Menit (Agregat seri = Golden Goal 5 Menit, kick-off acak)`,
               ``,
               createdList,
               ``,
@@ -4494,7 +4507,7 @@ export function registerTournamentCommands(
               `──────────────────────────────`,
               groupLines,
               ``,
-              `🏅 *Sistem:* Round-Robin BO1 — 7 Menit • Poin: Menang 3 / Seri 1 / Kalah 0.`,
+              `🏅 *Sistem:* Round-Robin BO2 Agregat — 2 Game x 6 Menit (seri lanjut Golden Goal 5 Menit) • Poin: Menang 3 / Kalah 0.`,
               `💡 _Juara & Runner-up tiap grup lolos ke Semifinal. Jadwal: *!schedule* / Klasemen: *!standings*._`,
             ].join('\n');
             announce(msg);
@@ -4520,12 +4533,12 @@ export function registerTournamentCommands(
               .map((f) => `  ⚔️ ${f.label}: *${f.teamAName}* (Host) vs *${f.teamBName}*`)
               .join('\n');
             const msg = [
-              `🌳 *SEMIFINAL AVOID CITY — ${tournamentName.toUpperCase()} (BO3 — LIVE)*`,
+              `🌳 *SEMIFINAL AVOID CITY — ${tournamentName.toUpperCase()} (BO3 LIVE)*`,
               `──────────────────────────────`,
               createdList,
               ``,
               `💡 _SF1: Juara Grup X vs Runner-up Grup Y • SF2: Juara Grup Y vs Runner-up Grup X._`,
-              `💡 _Format BO3 (first to 2 wins); game seri wajib replay. Room dibuat Host/Streamer panitia._`,
+              `💡 _Format BO3 Live TikTok AVOID (6 menit/game, first to 2 wins); game seri diulang. Room dibuat Host/Streamer panitia._`,
             ].join('\n');
             announce(msg);
             return {
@@ -4550,11 +4563,11 @@ export function registerTournamentCommands(
               .map((f) => `  ⚔️ ${f.label}: *${f.teamAName}* vs *${f.teamBName}*`)
               .join('\n');
             const msg = [
-              `👑 *PEREBUTAN JUARA 3 & GRAND FINAL — ${tournamentName.toUpperCase()} (BO3 — LIVE STREAMING)*`,
+              `👑 *PEREBUTAN JUARA 3 & GRAND FINAL — ${tournamentName.toUpperCase()} (BO3 LIVE TIKTOK AVOID)*`,
               `──────────────────────────────`,
               createdList,
               ``,
-              `💡 _Format BO3 (First to 2 wins). Room dibuat oleh Host/Streamer panitia._`,
+              `💡 _Format BO3 Live (6 menit/game, First to 2 wins). Room dibuat oleh Host/Streamer panitia._`,
             ].join('\n');
             announce(msg);
             return {
@@ -5321,7 +5334,7 @@ export function registerTournamentCommands(
         '3️⃣ Membalas skor series terkini',
         '4️⃣ Meminta foto game berikutnya — atau mengumumkan pemenang jika series sudah selesai',
         '',
-        '💡 _Format series (BO1 / BO3) mengikuti fase; game seri wajib replay pada slot yang sama._',
+        '💡 _Format series (BO2 Agregat / BO3 Live) mengikuti fase pertandingan._',
         '_Foto boleh dikirim tidak berurutan/sekaligus — sistem selalu mengisi slot game yang benar._',
         '_Cek status series: `!kogame <fixture_id>`_',
       ].join('\n'),
@@ -5401,18 +5414,17 @@ export function registerTournamentCommands(
     const fixture = fRes.rows[0] as any;
     const fixtureId = String(fixture.id);
 
-    if (String(fixture.stage) !== 'KNOCKOUT') {
-      return {
-        success: false,
-        responseText: `⚠️ *!kores* hanya untuk pertandingan fase KNOCKOUT. Pertandingan ini bertipe ${String(fixture.stage)}. Gunakan pipeline bukti/AI atau *!manualreport* untuk babak grup.`,
-      };
-    }
-
     const series = await getSeriesByFixture(db, fixtureId);
     if (!series) {
+      if (String(fixture.stage) !== 'KNOCKOUT') {
+        return {
+          success: false,
+          responseText: `⚠️ *!kores* hanya untuk pertandingan dengan series (BO2 Agregat / BO3 / BO5). Pertandingan ini bertipe ${String(fixture.stage)} tanpa series. Gunakan pipeline bukti/AI atau *!manualreport*.`,
+        };
+      }
       return {
         success: false,
-        responseText: `⚠️ Series BO3/BO5 tidak ditemukan untuk fixture ini. Fase knockout mungkin belum dimulai — ketik *!startknockout*.`,
+        responseText: `⚠️ Series tidak ditemukan untuk fixture ini. Fase knockout mungkin belum dimulai — ketik *!startknockout*.`,
       };
     }
 
@@ -5457,6 +5469,8 @@ export function registerTournamentCommands(
         seriesScoreB: outcome.series.team_b_game_wins,
         winnerTeamName: winnerName,
         nextGameNumber: outcome.next_game_number,
+        needsGoldenGoal: outcome.needs_golden_goal,
+        isGoldenGoalDecider: outcome.is_golden_goal_decider,
       });
 
       // Grand Final won -> mark tournament COMPLETED only when no unfinished THIRD_PLACE remains.

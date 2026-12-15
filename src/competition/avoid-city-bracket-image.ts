@@ -137,6 +137,7 @@ export interface MiniGroupRowPayload {
 
 export interface MiniGroupPayload {
   group_code: 'X' | 'Y';
+  title?: string;
   is_final: boolean;
   placeholder?: string;
   rows: MiniGroupRowPayload[];
@@ -197,6 +198,7 @@ interface KoFixtureInfoRow {
   team_b_game_wins: number;
   last_game_score_a: number | null;
   last_game_score_b: number | null;
+  played_games_count: number;
 }
 
 interface DrawMetaRow {
@@ -427,7 +429,11 @@ export async function buildAvoidCityBracketRenderData(
                SELECT g.team_b_score FROM games g
                WHERE g.fixture_id = f.id AND g.status IN ('COMPLETED', 'WALKOVER')
                ORDER BY g.game_number DESC LIMIT 1
-             ) AS last_game_score_b
+             ) AS last_game_score_b,
+             (
+               SELECT COUNT(*) FROM games g
+               WHERE g.fixture_id = f.id AND g.status = 'COMPLETED' AND g.is_walkover = 0
+             ) AS played_games_count
       FROM fixtures f
       LEFT JOIN series s ON s.fixture_id = f.id
       WHERE f.tournament_id = ? AND f.stage = 'KNOCKOUT'
@@ -460,6 +466,7 @@ export async function buildAvoidCityBracketRenderData(
       last_game_score_b: row.last_game_score_b !== null && row.last_game_score_b !== undefined
         ? Number(row.last_game_score_b)
         : null,
+      played_games_count: Number(row.played_games_count ?? 0),
     };
     fixtureById.set(f.fixture_id, f);
     const list = fixturesByRound.get(f.round_code) ?? [];
@@ -484,14 +491,14 @@ export async function buildAvoidCityBracketRenderData(
     let scoreB: number | null = null;
 
     if (!isWalkover) {
-      const isBo1 = (f.series_format ?? 'BO1') === 'BO1';
+      const isBo1 = f.series_format === 'BO1';
       if (isBo1) {
         if (isCompleted && f.last_game_score_a !== null && f.last_game_score_b !== null) {
           scoreA = f.last_game_score_a;
           scoreB = f.last_game_score_b;
         }
       } else {
-        if (isCompleted || f.team_a_game_wins > 0 || f.team_b_game_wins > 0) {
+        if (isCompleted || f.played_games_count > 0 || f.team_a_game_wins > 0 || f.team_b_game_wins > 0) {
           scoreA = f.team_a_game_wins;
           scoreB = f.team_b_game_wins;
         }
@@ -559,10 +566,11 @@ export async function buildAvoidCityBracketRenderData(
     const fixture = slot.fixture_id ? fixtureById.get(slot.fixture_id) : undefined;
     if (fixture) {
       const d = resolveFixtureDisplay(fixture);
+      const isGgWin = d.isCompleted && !d.isWalkover && d.winnerSide !== null && d.scoreA !== null && d.scoreA === d.scoreB;
       return {
         title: `${slot.label} • ${roundSubtitle}`,
         type: 'MATCH',
-        badge: d.isCompleted ? undefined : 'BO1',
+        badge: d.isCompleted ? (isGgWin ? 'GG' : undefined) : 'BO2 AGREGAT',
         status: d.isCompleted ? 'COMPLETED' : fixture.status,
         is_walkover: d.isWalkover,
         winner_side: d.winnerSide,
@@ -579,7 +587,7 @@ export async function buildAvoidCityBracketRenderData(
     return {
       title: `${slot.label} • ${roundSubtitle}`,
       type: 'MATCH',
-      badge: 'BO1',
+      badge: 'BO2 AGREGAT',
       status: 'SCHEDULED',
       is_walkover: false,
       winner_side: null,
@@ -591,9 +599,9 @@ export async function buildAvoidCityBracketRenderData(
     };
   };
 
-  // 1. Outer 24 Besar / BYE columns
-  const leftOuter = draw24.left_bracket.map((s) => buildMatchSlotCard(s, '24 BESAR BO1'));
-  const rightOuter = draw24.right_bracket.map((s) => buildMatchSlotCard(s, '24 BESAR BO1'));
+  // 1. Outer Pendahuluan / BYE columns
+  const leftOuter = draw24.left_bracket.map((s) => buildMatchSlotCard(s, 'PENDAHULUAN BO2 AGREGAT'));
+  const rightOuter = draw24.right_bracket.map((s) => buildMatchSlotCard(s, 'PENDAHULUAN BO2 AGREGAT'));
 
   const slotAdvancer = (slot: AvoidCityMatchSlot | undefined): BracketTeamRef | null => {
     if (!slot) return null;
@@ -621,9 +629,9 @@ export async function buildAvoidCityBracketRenderData(
       const teamA = slotAdvancer(sTop);
       const teamB = slotAdvancer(sBot);
       cards.push({
-        title: `M12-${sidePrefix}${i + 1} • 12 BESAR BO1`,
+        title: `M12-${sidePrefix}${i + 1} • 12 BESAR BO2 AGREGAT`,
         type: 'MATCH',
-        badge: teamA && teamB ? 'SIAP' : 'MENUNGGU',
+        badge: teamA && teamB ? 'BO2 AGREGAT' : 'MENUNGGU',
         status: 'PENDING',
         is_walkover: false,
         winner_side: null,
@@ -640,11 +648,11 @@ export async function buildAvoidCityBracketRenderData(
   };
 
   const left12 = draw12
-    ? draw12.left_bracket.map((s) => buildMatchSlotCard(s, '12 BESAR BO1'))
+    ? draw12.left_bracket.map((s) => buildMatchSlotCard(s, '12 BESAR BO2 AGREGAT'))
     : buildRound12Preview(draw24.left_bracket, 'L');
 
   const right12 = draw12
-    ? draw12.right_bracket.map((s) => buildMatchSlotCard(s, '12 BESAR BO1'))
+    ? draw12.right_bracket.map((s) => buildMatchSlotCard(s, '12 BESAR BO2 AGREGAT'))
     : buildRound12Preview(draw24.right_bracket, 'R');
 
   // Ensure 3 cards visually on each 12-Besar column if a double-loss reduced official slots
@@ -710,6 +718,7 @@ export async function buildAvoidCityBracketRenderData(
       }
       return {
         group_code: code,
+        title: `MINI-GRUP ${code} • BO2 AGREGAT`,
         is_final: false,
         placeholder: `Pemenang 12 Besar`,
         rows: previewRows,
@@ -721,7 +730,7 @@ export async function buildAvoidCityBracketRenderData(
       args: [metaMini.id, code],
     });
     if (grpRes.rows.length === 0) {
-      return { group_code: code, is_final: false, rows: [] };
+      return { group_code: code, title: `MINI-GRUP ${code} • BO2 AGREGAT`, is_final: false, rows: [] };
     }
     const groupId = String((grpRes.rows[0] as Record<string, unknown>).id);
 
@@ -782,6 +791,7 @@ export async function buildAvoidCityBracketRenderData(
 
     return {
       group_code: code,
+      title: `MINI-GRUP ${code} • BO2 AGREGAT`,
       is_final: isFinal,
       rows,
     };
@@ -816,7 +826,7 @@ export async function buildAvoidCityBracketRenderData(
       return {
         title,
         type: 'MATCH',
-        badge: d.isCompleted ? undefined : 'BO3',
+        badge: d.isCompleted ? undefined : 'BO3 LIVE',
         status: d.isCompleted ? 'COMPLETED' : fixture.status,
         is_walkover: d.isWalkover,
         winner_side: d.winnerSide,
@@ -833,7 +843,7 @@ export async function buildAvoidCityBracketRenderData(
     return {
       title,
       type: 'MATCH',
-      badge: previewA && previewB ? 'SIAP' : 'BO3',
+      badge: previewA && previewB ? 'BO3 LIVE' : 'BO3 LIVE',
       status: 'PENDING',
       is_walkover: false,
       winner_side: null,
@@ -848,7 +858,7 @@ export async function buildAvoidCityBracketRenderData(
   };
 
   const sf1 = buildSfCard(
-    'SEMIFINAL 1 • BO3',
+    'SEMIFINAL 1 • BO3 LIVE',
     sfFixtures[0],
     miniGroupX.is_final ? rowToTeamRef(miniGroupX.rows[0]) : null,
     miniGroupY.is_final ? rowToTeamRef(miniGroupY.rows[1]) : null,
@@ -856,7 +866,7 @@ export async function buildAvoidCityBracketRenderData(
     'Runner-up Grup Y'
   );
   const sf2 = buildSfCard(
-    'SEMIFINAL 2 • BO3',
+    'SEMIFINAL 2 • BO3 LIVE',
     sfFixtures[1],
     miniGroupY.is_final ? rowToTeamRef(miniGroupY.rows[0]) : null,
     miniGroupX.is_final ? rowToTeamRef(miniGroupX.rows[1]) : null,
@@ -876,7 +886,7 @@ export async function buildAvoidCityBracketRenderData(
     ? {
         title: 'GRAND FINAL • BO3 LIVE',
         type: 'MATCH',
-        badge: finalDisplay.isCompleted ? undefined : 'LIVE BO3',
+        badge: finalDisplay.isCompleted ? undefined : 'BO3 LIVE',
         status: finalDisplay.isCompleted ? 'COMPLETED' : finalFixture!.status,
         is_walkover: finalDisplay.isWalkover,
         winner_side: finalDisplay.winnerSide,
@@ -891,7 +901,7 @@ export async function buildAvoidCityBracketRenderData(
     : {
         title: 'GRAND FINAL • BO3 LIVE',
         type: 'MATCH',
-        badge: sf1Display?.winnerTeam && sf2Display?.winnerTeam ? 'SIAP' : 'LIVE BO3',
+        badge: 'BO3 LIVE',
         status: 'PENDING',
         is_walkover: false,
         winner_side: null,
@@ -912,7 +922,7 @@ export async function buildAvoidCityBracketRenderData(
     ? {
         title: 'PEREBUTAN JUARA 3 • BO3 LIVE',
         type: 'MATCH',
-        badge: thirdDisplay.isCompleted ? undefined : 'LIVE BO3',
+        badge: thirdDisplay.isCompleted ? undefined : 'BO3 LIVE',
         status: thirdDisplay.isCompleted ? 'COMPLETED' : thirdFixture!.status,
         is_walkover: thirdDisplay.isWalkover,
         winner_side: thirdDisplay.winnerSide,
@@ -927,7 +937,7 @@ export async function buildAvoidCityBracketRenderData(
     : {
         title: 'PEREBUTAN JUARA 3 • BO3 LIVE',
         type: 'MATCH',
-        badge: sf1Display?.loserTeam && sf2Display?.loserTeam ? 'SIAP' : 'LIVE BO3',
+        badge: 'BO3 LIVE',
         status: 'PENDING',
         is_walkover: false,
         winner_side: null,
@@ -958,17 +968,17 @@ export async function buildAvoidCityBracketRenderData(
     footerSubtitle = `${(remainder || 'TOURNAMENT S1').toUpperCase()} BRACKET`;
   }
 
-  let phaseLabel = 'BABAK PENDAHULUAN & BYE • BO1 7 MENIT';
+  let phaseLabel = 'BABAK PENDAHULUAN & BYE • BO2 AGREGAT 6 MENIT';
   if (champion) {
     phaseLabel = `TURNAMEN SELESAI • JUARA 1: ${champion.team_name.toUpperCase()}`;
   } else if (finalFixtures.length > 0 || thirdFixtures.length > 0) {
-    phaseLabel = 'BABAK FINAL & JUARA 3 • BO3 LIVE';
+    phaseLabel = 'BABAK FINAL & JUARA 3 • BO3 LIVE 6 MENIT';
   } else if (sfFixtures.length > 0) {
-    phaseLabel = 'SEMIFINAL SILANG • BO3 LIVE';
+    phaseLabel = 'SEMIFINAL SILANG • BO3 LIVE 6 MENIT';
   } else if (metaMini) {
-    phaseLabel = 'BABAK 6 BESAR • MINI-GRUP X & Y';
+    phaseLabel = 'BABAK 6 BESAR • MINI-GRUP X & Y (BO2 AGREGAT)';
   } else if (meta12) {
-    phaseLabel = 'BABAK 12 BESAR • BO1 7 MENIT';
+    phaseLabel = 'BABAK 12 BESAR • BO2 AGREGAT 6 MENIT';
   }
 
   const footerMeta = `${totalTeams} tim • ${prelimMatches} match pendahuluan • ${byes} bye • prizepool Rp216.000`;

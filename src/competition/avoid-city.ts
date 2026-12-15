@@ -375,7 +375,7 @@ export async function prepareAvoidCity24Besar(
       roundCode: AVOID_CITY_ROUNDS.ROUND_OF_24,
       teamAId: slot.team_a.team_id,
       teamBId: slot.team_b.team_id,
-      format: 'BO1', // 24 Besar: BO1 7 minutes (RULESBOOK §4.A)
+      format: 'BO2', // Pendahuluan: BO2 Agregat 2x6 menit + Golden Goal 5 menit
       orderIndex: orderIndex++,
     });
     slot.fixture_id = fixture.id;
@@ -582,7 +582,7 @@ export async function advanceAvoidCityPhase(
     const result12 = await createRound12(db, tournamentId, leftAdvancers, rightAdvancers);
     return {
       action: 'ROUND_OF_12_CREATED',
-      message: `Babak 12 Besar dibentuk: ${result12.createdFixtures.length} pertandingan BO1.`,
+      message: `Babak 12 Besar dibentuk: ${result12.createdFixtures.length} pertandingan BO2 Agregat.`,
       createdFixtures: result12.createdFixtures,
       advancers: [
         ...leftAdvancers.map((t) => ({ label: 'Bagan Kiri', teamName: t.team_name })),
@@ -623,7 +623,7 @@ export async function advanceAvoidCityPhase(
     const miniGroups = await createMiniGroups(db, tournamentId, leftAdvancers, rightAdvancers);
     return {
       action: 'MINI_GROUP_CREATED',
-      message: 'Babak 6 Besar (Mini-Grup X & Y) dibentuk dengan jadwal round-robin BO1.',
+      message: 'Babak 6 Besar (Mini-Grup X & Y) dibentuk dengan jadwal round-robin BO2 Agregat.',
       miniGroups,
     };
   }
@@ -778,7 +778,7 @@ async function createRound12(
       roundCode: AVOID_CITY_ROUNDS.ROUND_OF_12,
       teamAId: slot.team_a.team_id,
       teamBId: slot.team_b.team_id,
-      format: 'BO1', // 12 Besar: BO1 7 minutes (RULESBOOK §4.A)
+      format: 'BO2', // 12 Besar: BO2 Agregat 2x6 menit + Golden Goal 5 menit
       orderIndex: orderIndex++,
     });
     slot.fixture_id = fixture.id;
@@ -861,9 +861,9 @@ async function createMiniGroups(
     groupCodes.push({ groupCode: side.code, teams: side.teams.map((t) => t.team_name) });
   }
 
-  // Round-robin BO1 fixtures (draws allowed, balanced host sides) — reuses the
-  // generic group fixture generator, which reads the groups created above.
-  await generateGroupStageFixtures(db, tournamentId);
+  // Round-robin BO2 Aggregate fixtures (2x6m + Golden Goal 5m on tied aggregate;
+  // winner 3 pts, loser 0 pts, no draws) — reuses group generator with BO2 series.
+  await generateGroupStageFixtures(db, tournamentId, { seriesFormat: 'BO2' });
 
   await logAuditEvent(
     db,
@@ -871,7 +871,7 @@ async function createMiniGroups(
     'AVOID_CITY_MINI_GROUP_CREATED',
     metaId,
     groupCodes,
-    'Babak 6 Besar: Grup X (pemenang Bagan Kiri) & Grup Y (pemenang Bagan Kanan), round-robin BO1'
+    'Babak 6 Besar: Grup X (pemenang Bagan Kiri) & Grup Y (pemenang Bagan Kanan), round-robin BO2 Agregat'
   );
 
   return groupCodes;

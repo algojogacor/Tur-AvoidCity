@@ -14,7 +14,7 @@
  * - WhatsApp response formatters & AI failure handling
  */
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Client } from '@libsql/client';
@@ -385,19 +385,31 @@ export class FlashPeakApp {
           EXISTS(
             SELECT 1 FROM fixtures f
             JOIN tournaments t ON f.tournament_id = t.id
+            JOIN series s ON s.fixture_id = f.id
+            WHERE t.status NOT IN ('COMPLETED', 'ARCHIVED')
+              AND f.status NOT IN ('COMPLETED', 'WALKOVER', 'CANCELLED')
+          ) AS has_active_series,
+          EXISTS(
+            SELECT 1 FROM fixtures f
+            JOIN tournaments t ON f.tournament_id = t.id
             WHERE t.status NOT IN ('COMPLETED', 'ARCHIVED')
               AND f.stage = 'KNOCKOUT'
           ) AS has_any_ko,
           EXISTS(
             SELECT 1 FROM fixtures f
             JOIN tournaments t ON f.tournament_id = t.id
+            LEFT JOIN series s ON s.fixture_id = f.id
             WHERE t.status NOT IN ('COMPLETED', 'ARCHIVED')
               AND f.stage = 'GROUP'
+              AND s.id IS NULL
               AND f.status NOT IN ('COMPLETED', 'WALKOVER', 'CANCELLED')
-          ) AS has_active_group
+          ) AS has_non_series_group
       `);
       const sr = koStageRes.rows[0] as unknown as Record<string, unknown> | undefined;
-      if (Number(sr?.has_any_ko ?? 0) > 0 && Number(sr?.has_active_group ?? 0) === 0) {
+      if (
+        (Number(sr?.has_any_ko ?? 0) > 0 || Number(sr?.has_active_series ?? 0) > 0) &&
+        Number(sr?.has_non_series_group ?? 0) === 0
+      ) {
         shouldRouteToKo = true;
       }
     }
@@ -1099,7 +1111,8 @@ export class FlashPeakApp {
       if (teamId) {
         const fRes = await this.db.execute({
           sql: `SELECT f.id FROM fixtures f
-                WHERE f.stage = 'KNOCKOUT' AND (f.team_a_id = ? OR f.team_b_id = ?)
+                JOIN series s ON s.fixture_id = f.id
+                WHERE (f.team_a_id = ? OR f.team_b_id = ?)
                   AND f.status NOT IN ('COMPLETED', 'WALKOVER', 'CANCELLED')
                 ORDER BY f.created_at ASC LIMIT 1`,
           args: [teamId, teamId],
@@ -1108,8 +1121,8 @@ export class FlashPeakApp {
       }
     }
     if (!fixtureId && !isOrg && teamId) {
-      // A verified delegate whose own team has no active KO fixture must NEVER
-      // fall back to another team's active KO fixture (prevents cross-match hijacking).
+      // A verified delegate whose own team has no active series fixture must NEVER
+      // fall back to another team's active series (prevents cross-match hijacking).
       if (autoRouted && this.classifier) {
         const preCheck = await this.classifier.classify(
           { mime_type: 'image/jpeg', base64: mediaBuffer.toString('base64') },
@@ -1131,10 +1144,10 @@ export class FlashPeakApp {
                      s.team_a_game_wins, s.team_b_game_wins
               FROM fixtures f
               JOIN tournaments t ON f.tournament_id = t.id
-              LEFT JOIN series s ON s.fixture_id = f.id
+              JOIN series s ON s.fixture_id = f.id
               JOIN teams ta ON f.team_a_id = ta.id
               JOIN teams tb ON f.team_b_id = tb.id
-              WHERE f.stage = 'KNOCKOUT' AND t.status NOT IN ('COMPLETED', 'ARCHIVED')
+              WHERE t.status NOT IN ('COMPLETED', 'ARCHIVED')
                 AND (f.team_a_id = ? OR f.team_b_id = ?)
               ORDER BY f.created_at DESC LIMIT 1`,
         args: [teamId, teamId],
@@ -1149,26 +1162,27 @@ export class FlashPeakApp {
         const winsB = Number(r.team_b_game_wins ?? 0);
         return {
           handled: true,
-          replyText: `ℹ️ Series knockout tim Anda (*${teamAName}* vs *${teamBName}*, ${roundCode}) sudah berstatus *${status}* (${winsA}–${winsB}). Foto ini tidak dicatat otomatis; jika ada game yang tertinggal atau perlu koreksi, hubungi Panitia via *!kores*.`,
+          replyText: `ℹ️ Series tim Anda (*${teamAName}* vs *${teamBName}*, ${roundCode}) sudah berstatus *${status}* (${winsA}–${winsB}). Foto ini tidak dicatat otomatis; jika ada game yang tertinggal atau perlu koreksi, hubungi Panitia via *!kores*.`,
         };
       }
       return {
         handled: true,
-        replyText: '⚠️ Tim Anda tidak memiliki pertandingan knockout aktif saat ini.',
+        replyText: '⚠️ Tim Anda tidak memiliki pertandingan aktif saat ini.',
       };
     }
     if (!fixtureId) {
       // FIX2-KO-004 (audit temuan 3.2 High): never default silently to the oldest
-      // active series. If MORE than one active knockout fixture exists, reply with
+      // active series. If MORE than one active series fixture exists, reply with
       // a chooser list so the delegate explicitly states the target; auto-pick the
       // single one only when it is truly unambiguous.
       const fRes = await this.db.execute({
         sql: `SELECT f.id, f.round_code, ta.team_name AS team_a_name, tb.team_name AS team_b_name
               FROM fixtures f
               JOIN tournaments t ON f.tournament_id = t.id
+              JOIN series s ON s.fixture_id = f.id
               JOIN teams ta ON f.team_a_id = ta.id
               JOIN teams tb ON f.team_b_id = tb.id
-              WHERE f.stage = 'KNOCKOUT' AND t.status NOT IN ('COMPLETED', 'ARCHIVED')
+              WHERE t.status NOT IN ('COMPLETED', 'ARCHIVED')
                 AND f.status NOT IN ('COMPLETED', 'WALKOVER', 'CANCELLED')
               ORDER BY f.created_at ASC`,
       });
@@ -1392,6 +1406,8 @@ export class FlashPeakApp {
     const playersForA = isSidesSwapped ? rightExtractedPlayers : leftExtractedPlayers;
     const playersForB = isSidesSwapped ? leftExtractedPlayers : rightExtractedPlayers;
 
+    const imageSha256 = createHash('sha256').update(mediaBuffer).digest('hex');
+
     try {
       const outcome = await applyKoGameEvidence(this.db, {
         fixtureId,
@@ -1401,10 +1417,12 @@ export class FlashPeakApp {
         mediaAssetId,
         // FIX2-KO-003: inbound_messages row UUID (FK-safe), NOT provider_message_key.
         sourceMessageId: sourceMessageRowId,
+        imageSha256,
         extractionJson: JSON.stringify({
           raw: extraction.raw_extraction,
           summary: extraction.summary_data,
           isSidesSwapped,
+          image_sha256: imageSha256,
         }),
       });
 
@@ -1422,7 +1440,12 @@ export class FlashPeakApp {
             rosterA,
             rosterB,
             playersForA,
-            playersForB
+            playersForB,
+            {
+              seriesFormat: outcome.seriesFormat,
+              gameWinnerTeamId: outcome.seriesOutcome.game.winner_team_id,
+              seriesWinnerTeamId: outcome.winnerTeamId,
+            }
           );
         } catch (statsErr) {
           console.error('[KO-Evidence] Failed to record player stats for KO game:', statsErr);
@@ -1452,14 +1475,27 @@ export class FlashPeakApp {
 
       // Build the interactive per-game reply
       const lines: string[] = [];
+      const isBo2 = outcome.seriesFormat === 'BO2';
       if (outcome.status === 'SERIES_COMPLETE') {
         const winnerName = outcome.winnerTeamId === ctxInfo.teamAId ? ctxInfo.teamAName : ctxInfo.teamBName;
-        lines.push('🏆 *HASIL GAME KNOCKOUT TERCATAT — SERIES SELESAI!*');
+        const isGgWin = Boolean(outcome.seriesOutcome?.is_golden_goal_decider);
+        lines.push(
+          isBo2
+            ? (isGgWin
+                ? '⚡ *GOLDEN GOAL TERCATAT — MATCH SELESAI!*'
+                : '🏆 *HASIL GAME TERCATAT — BO2 AGREGAT SELESAI!*')
+            : '🏆 *HASIL GAME KNOCKOUT TERCATAT — SERIES SELESAI!*'
+        );
         lines.push('──────────────────────────────');
-        lines.push(`⚔️ *${ctxInfo.teamAName}* vs *${ctxInfo.teamBName}* (${ctxInfo.roundCode || 'KNOCKOUT'}, ${outcome.seriesFormat})`);
-        lines.push(`🎮 Game ke-${outcome.gameNumber}: ${ctxInfo.teamAName} ${extractedA} — ${extractedB} ${ctxInfo.teamBName}`);
-        lines.push(`📊 *Skor Series Final:* ${outcome.seriesScore.team_a} — ${outcome.seriesScore.team_b}`);
-        lines.push(`🏆 Pemenang series: *${winnerName}*`);
+        lines.push(`⚔️ *${ctxInfo.teamAName}* vs *${ctxInfo.teamBName}* (${ctxInfo.roundCode || 'KNOCKOUT'}, ${isBo2 ? 'BO2 Agregat' : outcome.seriesFormat})`);
+        if (isBo2 && isGgWin) {
+          lines.push(`⚡ Golden Goal (5 Menit): ${ctxInfo.teamAName} ${extractedA} — ${extractedB} ${ctxInfo.teamBName}`);
+          lines.push(`📊 *Agregat Reguler (M1+M2):* ${outcome.seriesScore.team_a} — ${outcome.seriesScore.team_b} _(Penentu: Golden Goal)_`);
+        } else {
+          lines.push(`🎮 Game ke-${outcome.gameNumber}: ${ctxInfo.teamAName} ${extractedA} — ${extractedB} ${ctxInfo.teamBName}`);
+          lines.push(`📊 *${isBo2 ? 'Skor Agregat Akhir' : 'Skor Series Final'}:* ${outcome.seriesScore.team_a} — ${outcome.seriesScore.team_b}`);
+        }
+        lines.push(`🏆 Pemenang ${isBo2 ? 'match' : 'series'}: *${winnerName}*`);
         lines.push('');
         if (ctxInfo.roundCode === 'FINAL') {
           lines.push(
@@ -1468,7 +1504,7 @@ export class FlashPeakApp {
               : '👑 *GRAND FINAL selesai!* Menunggu Perebutan Juara 3 selesai untuk penutupan resmi turnamen.'
           );
         } else {
-          lines.push('💡 _Panitia memicu ronde berikutnya dengan *!startknockout* setelah semua series ronde ini selesai._');
+          lines.push('💡 _Panitia memicu ronde berikutnya dengan *!startknockout* setelah semua pertandingan ronde ini selesai._');
         }
 
         // AI-NATIVE (D-040): engagement hype recap + champion celebration.
@@ -1519,11 +1555,26 @@ export class FlashPeakApp {
       } else if (outcome.status === 'DUPLICATE') {
         lines.push(outcome.message);
       } else {
-        lines.push('✅ *HASIL GAME KNOCKOUT TERCATAT*');
+        lines.push(
+          ctxInfo.roundCode.startsWith('GROUP') || ctxInfo.roundCode.startsWith('MINI_GRUP')
+            ? '✅ *HASIL GAME MINI-GRUP TERCATAT*'
+            : '✅ *HASIL GAME KNOCKOUT TERCATAT*'
+        );
         lines.push('──────────────────────────────');
-        lines.push(`⚔️ *${ctxInfo.teamAName}* vs *${ctxInfo.teamBName}* (${ctxInfo.roundCode || 'KNOCKOUT'}, ${outcome.seriesFormat})`);
+        lines.push(`⚔️ *${ctxInfo.teamAName}* vs *${ctxInfo.teamBName}* (${ctxInfo.roundCode || 'KNOCKOUT'}, ${isBo2 ? 'BO2 Agregat' : outcome.seriesFormat})`);
         if (outcome.seriesOutcome?.is_replay_required) {
-          lines.push(`🔁 Game ke-${outcome.gameNumber} seri ${extractedA}-${extractedB} — wajib replay pada slot yang sama (D-028). Kirim screenshot hasil replay dengan caption *!kogame*.`);
+          lines.push(`🔁 Game ke-${outcome.gameNumber} seri ${extractedA}-${extractedB} — wajib diulang/diselesaikan pada slot yang sama. Kirim screenshot hasil dengan caption *!kogame*.`);
+        } else if (isBo2) {
+          const gameLabel = outcome.gameNumber === 1 ? 'M1' : outcome.gameNumber === 2 ? 'M2' : `Game ke-${outcome.gameNumber}`;
+          lines.push(`🎮 ${gameLabel}: ${ctxInfo.teamAName} ${extractedA} — ${extractedB} ${ctxInfo.teamBName}`);
+          lines.push(`📊 *Agregat Sementara:* ${outcome.seriesScore.team_a} — ${outcome.seriesScore.team_b}`);
+          if (outcome.seriesOutcome?.needs_golden_goal) {
+            lines.push(`⚡ Agregat M1+M2 seri *${outcome.seriesScore.team_a}-${outcome.seriesScore.team_b}*! Wajib lanjut *Golden Goal 5 menit* (kick-off acak, gol pertama menang).`);
+            lines.push(`➡️ Kirim screenshot hasil *Golden Goal* dengan caption *!kogame*.`);
+          } else {
+            lines.push(`➡️ Match belum selesai — kirim screenshot *game ke-${outcome.nextGameNumber} (M2)* dengan caption *!kogame*.`);
+            lines.push(`💡 _BO2 Agregat: 2 game x 6 menit, pemenang ditentukan dari total gol M1 + M2._`);
+          }
         } else {
           lines.push(`🎮 Game ke-${outcome.gameNumber}: ${ctxInfo.teamAName} ${extractedA} — ${extractedB} ${ctxInfo.teamBName}`);
           lines.push(`📊 *Skor Series:* ${outcome.seriesScore.team_a} — ${outcome.seriesScore.team_b}`);
@@ -1572,7 +1623,12 @@ export class FlashPeakApp {
     rosterA: Player[],
     rosterB: Player[],
     playersForA: ExtractedPlayerStats[],
-    playersForB: ExtractedPlayerStats[]
+    playersForB: ExtractedPlayerStats[],
+    context?: {
+      seriesFormat?: string;
+      gameWinnerTeamId?: string | null;
+      seriesWinnerTeamId?: string | null;
+    }
   ): Promise<void> {
     const sessionId = randomUUID();
     const versionId = randomUUID();
@@ -1598,31 +1654,48 @@ export class FlashPeakApp {
       for (const p of players) {
         const matched = matchPlayerToRoster(p, roster);
         if (!matched) continue;
+        const isGk = matched.position === 'GOALKEEPER' || p.is_goalkeeper === true;
+        const gkSaves = isGk && p.saves !== undefined && p.saves !== null ? p.saves : null;
+        let isAwardEligible = 1;
+        if (isGk) {
+          if (context?.seriesFormat === 'BO2') {
+            if (context.seriesWinnerTeamId) {
+              isAwardEligible = context.seriesWinnerTeamId === teamId ? 1 : 0;
+            } else {
+              isAwardEligible = context.gameWinnerTeamId === teamId ? 1 : 0;
+            }
+          } else if (context?.gameWinnerTeamId !== undefined) {
+            isAwardEligible = context.gameWinnerTeamId === teamId ? 1 : 0;
+          }
+        }
         const statId = randomUUID();
         await this.db.execute({
           sql: `INSERT INTO player_game_stats (
                   id, game_id, player_id, team_id, rating, goals, assists, passes, defense_raw,
-                  source_report_version_id, is_award_eligible, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+                  goalkeeper_saves, source_report_version_id, is_award_eligible, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(game_id, player_id) DO UPDATE SET
                   rating = excluded.rating,
                   goals = excluded.goals,
                   assists = excluded.assists,
                   passes = excluded.passes,
                   defense_raw = excluded.defense_raw,
+                  goalkeeper_saves = COALESCE(excluded.goalkeeper_saves, player_game_stats.goalkeeper_saves),
                   source_report_version_id = excluded.source_report_version_id,
-                  is_award_eligible = 1`,
+                  is_award_eligible = excluded.is_award_eligible`,
           args: [
             statId,
             gameId,
             matched.id,
             teamId,
-            p.rating !== undefined ? normalizePlayerRating(p.rating).value : null,
+            p.rating !== undefined && p.rating !== null ? normalizePlayerRating(p.rating).value : null,
             p.goals ?? 0,
             p.assists ?? 0,
             p.passes ?? 0,
             p.defense ?? 0,
+            gkSaves,
             versionId,
+            isAwardEligible,
             now,
           ],
         });
@@ -1631,6 +1704,16 @@ export class FlashPeakApp {
 
     await writeStats(playersForA, rosterA, teamAId);
     await writeStats(playersForB, rosterB, teamBId);
+
+    if (context?.seriesFormat === 'BO2' && context.seriesWinnerTeamId) {
+      await this.db.execute({
+        sql: `UPDATE player_game_stats
+              SET is_award_eligible = CASE WHEN team_id = ? THEN 1 ELSE 0 END
+              WHERE game_id IN (SELECT id FROM games WHERE fixture_id = ?)
+                AND player_id IN (SELECT id FROM players WHERE position = 'GOALKEEPER' AND status IN ('ACTIVE', 'REPLACED'))`,
+        args: [context.seriesWinnerTeamId, fixtureId],
+      });
+    }
   }
 
   /**

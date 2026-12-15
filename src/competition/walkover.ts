@@ -123,9 +123,14 @@ export async function handleGroupDoubleWalkover(
     });
   }
 
-  // Set fixture status to WALKOVER
+  // Set fixture status to WALKOVER and close any linked series (e.g. BO2 Mini-Grup)
   await db.execute({
     sql: "UPDATE fixtures SET status = 'WALKOVER', updated_at = ? WHERE id = ?",
+    args: [now, fixtureId],
+  });
+  await db.execute({
+    sql: `UPDATE series SET status = 'COMPLETED', winner_team_id = NULL, team_a_game_wins = 0, team_b_game_wins = 0, updated_at = ?
+          WHERE fixture_id = ?`,
     args: [now, fixtureId],
   });
 
@@ -385,6 +390,11 @@ export async function handleSingleForfeit(
       sql: "UPDATE fixtures SET status = 'WALKOVER', updated_at = ? WHERE id = ?",
       args: [now, fixtureId],
     });
+    await db.execute({
+      sql: `UPDATE series SET status = 'COMPLETED', winner_team_id = ?, team_a_game_wins = ?, team_b_game_wins = ?, updated_at = ?
+            WHERE fixture_id = ?`,
+      args: [winningTeamId, scoreA, scoreB, now, fixtureId],
+    });
 
     return {
       action: 'SINGLE_FORFEIT_RECORDED',
@@ -405,15 +415,15 @@ export async function handleSingleForfeit(
   }
 
   // Knockout Stage Single Forfeit:
-  // Opponent wins series (BO3: 2-0, BO5: 3-0)
+  // Opponent wins series (BO1: 1-0, BO2: 3-0 WO, BO3: 2-0, BO5: 3-0)
   const series = await getSeriesByFixture(db, fixtureId);
   if (!series) {
     throw new Error(`Knockout series not found for fixture '${fixtureId}'`);
   }
 
-  const targetWins = series.target_wins; // 1 for BO1 (Avoid City 24/12 Besar), 2 for BO3, 3 for BO5
-  const teamAWins = winningTeamId === teamAId ? targetWins : 0;
-  const teamBWins = winningTeamId === teamBId ? targetWins : 0;
+  const woScore = series.format === 'BO2' ? 3 : series.target_wins;
+  const teamAWins = winningTeamId === teamAId ? woScore : 0;
+  const teamBWins = winningTeamId === teamBId ? woScore : 0;
 
   await db.execute({
     sql: `

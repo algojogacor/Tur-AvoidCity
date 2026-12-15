@@ -257,10 +257,10 @@ export interface Fixture {
 }
 
 // =============================================================================
-// Series (Knockout BO1 / BO3 / BO5)
+// Series (Knockout / BO2 Aggregate / BO3 / BO5)
 // =============================================================================
 
-export type SeriesFormat = 'BO1' | 'BO3' | 'BO5';
+export type SeriesFormat = 'BO1' | 'BO2' | 'BO3' | 'BO5';
 export type SeriesStatus = 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
 
 export interface Series {
@@ -424,6 +424,8 @@ export interface ExtractedPlayerStats {
   assists: number | null;
   passes: number | null;
   defense: number | null; // Raw DEFENSE metric from summary
+  is_goalkeeper?: boolean;
+  saves?: number | null;
 }
 
 export interface ExtractedMatchSummaryData {

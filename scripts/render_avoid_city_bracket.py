@@ -584,7 +584,8 @@ def draw_card_header(
     bar_fill = theme["header_bar_final"] if is_featured else theme["header_bar"]
     draw.rounded_rectangle((x1 + 2, y1 + 2, x2 - 2, y1 + hdr_h), radius=7, fill=bar_fill)
     draw.rectangle((x1 + 2, y1 + hdr_h - 6, x2 - 2, y1 + hdr_h), fill=bar_fill)
-    lbl_font = FONTS.get("segoeuib.ttf", 11 if is_featured else 10)
+    lbl_size = 11 if is_featured else (9 if len(label) >= 24 else 10)
+    lbl_font = FONTS.get("segoeuib.ttf", lbl_size)
     draw.text((x1 + 10, y1 + (4 if is_featured else 3)), label, fill=theme["header_fg"], font=lbl_font)
     return y1 + hdr_h + 3
 
@@ -673,7 +674,8 @@ def draw_match_card(
     if is_wo:
         draw_pill(draw, x2 - 8, hdr_cy, "WO", theme["badge_wo_bg"], theme["badge_wo_fg"], font_size=9, pad_x=6, height=15)
     elif status in ("COMPLETED", "DONE") and winner_side:
-        draw_pill(draw, x2 - 8, hdr_cy, "SELESAI", theme["badge_lolos_bg"], theme["badge_lolos_fg"], font_size=8, pad_x=5, height=15)
+        done_pill = "SELESAI (GG)" if slot.get("badge") == "GG" else "SELESAI"
+        draw_pill(draw, x2 - 8, hdr_cy, done_pill, theme["badge_lolos_bg"], theme["badge_lolos_fg"], font_size=8, pad_x=5, height=15)
     elif slot.get("badge"):
         draw_pill(draw, x2 - 8, hdr_cy, str(slot["badge"]), theme["badge_host_bg"], theme["badge_host_fg"], font_size=8, pad_x=5, height=15)
 
@@ -745,8 +747,9 @@ def draw_mini_group_card(
     code = str(group.get("group_code") or "X")
     is_final = bool(group.get("is_final"))
     rows = group.get("rows") or []
+    mg_title = str(group.get("title") or f"MINI-GRUP {code} • BO2 AGREGAT")
 
-    inner_top = draw_card_header(draw, box, f"MINI-GRUP {code}", theme, is_featured=False)
+    inner_top = draw_card_header(draw, box, mg_title, theme, is_featured=False)
     hdr_cy = y1 + (10 if theme["dark"] else 15)
 
     hdr_font = FONTS.get("segoeuib.ttf" if theme["dark"] else "seguisb.ttf", 10)
@@ -986,8 +989,8 @@ def render_bracket(data: dict[str, Any], out_path: Path) -> None:
     draw_mini_group_card(img, (680, mg_y1, 950, mg_y2), mini_x, theme=theme)
     draw_mini_group_card(img, (970, mg_y1, 1240, mg_y2), mini_y, theme=theme)
 
-    sf1 = data.get("semifinal_1") or {"title": "SEMIFINAL 1 • BO3", "type": "MATCH", "placeholder_a": "Juara Grup X", "placeholder_b": "Runner-up Grup Y"}
-    sf2 = data.get("semifinal_2") or {"title": "SEMIFINAL 2 • BO3", "type": "MATCH", "placeholder_a": "Juara Grup Y", "placeholder_b": "Runner-up Grup X"}
+    sf1 = data.get("semifinal_1") or {"title": "SEMIFINAL 1 • BO3 LIVE", "type": "MATCH", "placeholder_a": "Juara Grup X", "placeholder_b": "Runner-up Grup Y"}
+    sf2 = data.get("semifinal_2") or {"title": "SEMIFINAL 2 • BO3 LIVE", "type": "MATCH", "placeholder_a": "Juara Grup Y", "placeholder_b": "Runner-up Grup X"}
     draw_match_card(img, (680, sf_y1, 950, sf_y2), sf1, theme=theme, logo_size=24, start_font=11)
     draw_match_card(img, (970, sf_y1, 1240, sf_y2), sf2, theme=theme, logo_size=24, start_font=11)
 
@@ -1039,7 +1042,7 @@ def render_bracket(data: dict[str, Any], out_path: Path) -> None:
             for li, ln in enumerate(lines[:2]):
                 draw.text((cx1 + 166, sy + li * lh), ln, fill=theme["champ_fg"], font=fnt)
     else:
-        phase_text = str(data.get("phase_label") or "OFFICIAL BRACKET • BO1 / BO3 LIVE")
+        phase_text = str(data.get("phase_label") or "OFFICIAL BRACKET • BO2 AGREGAT / BO3 LIVE")
         pcy = (phase_box[1] + phase_box[3]) // 2
         draw = ImageDraw.Draw(img)
         draw.rounded_rectangle(phase_box, radius=21, fill=theme["phase_bg"], outline=theme["phase_border"], width=2)

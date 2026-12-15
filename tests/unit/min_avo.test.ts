@@ -68,21 +68,23 @@ describe('Min Avo prompt grounding (RULESBOOK.md) & prompt-injection resistance'
   it('embeds the official Avoid City facts in the system prompt', () => {
     const { system_prompt } = buildMinAvoPrompt(emptyContext, 'berapa prizepool?');
 
-    // Prizepool, HTM, quota, contacts, format & schedule (RULESBOOK §1, §2, §4).
-    expect(system_prompt).toContain('Rp 300.000');
-    expect(system_prompt).toContain('Rp 150.000');
+    // Prizepool, HTM, 17 teams, contacts, format & schedule (15 Dec 2026 final decision).
+    expect(system_prompt).toContain('Rp216.000');
+    expect(system_prompt).toContain('Rp108.000');
     expect(system_prompt).toContain('Rp 12.000');
-    expect(system_prompt).toContain('24 tim');
+    expect(system_prompt).toContain('17 tim');
     expect(system_prompt).toContain('0895-0563-0895');
     expect(system_prompt).toContain('0813-7274-7250');
-    expect(system_prompt).toContain('7 menit');
+    expect(system_prompt).toContain('6 menit');
     expect(system_prompt).toContain('19.00-22.00 WIB');
     expect(system_prompt).toContain('5 MENIT');
+    expect(system_prompt).toContain('BO2 agregat');
     expect(system_prompt).toContain('Golden Goal');
     expect(system_prompt).toContain('BO3');
     expect(system_prompt).toContain('Grup X');
     expect(system_prompt).toContain('30 Nov');
     expect(system_prompt).toContain('19 Des 2026');
+    expect(system_prompt).toContain('19.30 WIB');
   });
 
   it('never leaks Gojiha rules (8 menit / 19:59 cutoff / 10 menit WO / BO5 final)', () => {

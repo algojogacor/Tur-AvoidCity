@@ -17,6 +17,7 @@ import type {
   UUID,
   ISODateString,
 } from '../shared/types/index.js';
+import { recalculateAndPersistGroupStandings } from './standings.js';
 
 export interface RecordSeriesGameInput {
   series_id: UUID;
@@ -43,6 +44,10 @@ export interface SeriesGameResultOutcome {
   is_series_complete: boolean;
   winner_team_id: UUID | null;
   next_game_number: number | null;
+  is_bo2_aggregate?: boolean;
+  aggregate_score?: { team_a: number; team_b: number };
+  needs_golden_goal?: boolean;
+  is_golden_goal_decider?: boolean;
   message: string;
 }
 
@@ -59,6 +64,10 @@ export function evaluateSeriesProgress(
   winner: 'TEAM_A' | 'TEAM_B' | null;
 } {
   const targetWins = format === 'BO5' ? 3 : format === 'BO1' ? 1 : 2;
+  if (format === 'BO2') {
+    // BO2 completion depends on both M1 + M2 having been played and any GG tiebreak.
+    return { target_wins: targetWins, is_complete: false, winner: null };
+  }
   if (teamAGameWins >= targetWins) {
     return { target_wins: targetWins, is_complete: true, winner: 'TEAM_A' };
   }
@@ -145,9 +154,9 @@ export async function recordSeriesGameResult(
     throw new Error('Series ini sudah selesai. Tidak dapat menambah atau memperbarui game.');
   }
 
-  // Load parent fixture to identify team_a_id and team_b_id
+  // Load parent fixture to identify team_a_id, team_b_id, tournament_id, stage, group_id
   const fixtureResult = await db.execute({
-    sql: 'SELECT id, team_a_id, team_b_id, status FROM fixtures WHERE id = ?',
+    sql: 'SELECT id, tournament_id, stage, group_id, team_a_id, team_b_id, status FROM fixtures WHERE id = ?',
     args: [series.fixture_id],
   });
 
@@ -156,6 +165,9 @@ export async function recordSeriesGameResult(
   }
 
   const fixtureRow = fixtureResult.rows[0] as unknown as Record<string, unknown>;
+  const tournamentId = String(fixtureRow.tournament_id);
+  const fixtureStage = String(fixtureRow.stage);
+  const groupId = fixtureRow.group_id ? String(fixtureRow.group_id) : null;
   const teamAId = String(fixtureRow.team_a_id);
   const teamBId = String(fixtureRow.team_b_id);
 
@@ -174,6 +186,269 @@ export async function recordSeriesGameResult(
       : null;
 
   let gameId: UUID;
+
+  if (series.format === 'BO2') {
+    const isGoldenGoalSlot = input.game_number >= 3;
+
+    // Golden Goal (game >= 3) must produce a winner; a tied GG score triggers replay on the same slot.
+    if (isGoldenGoalSlot && isTied) {
+      if (existingGameRow) {
+        gameId = String(existingGameRow.id);
+        await db.execute({
+          sql: `
+            UPDATE games
+            SET team_a_score = ?, team_b_score = ?, winner_team_id = NULL,
+                is_draw = 1, status = 'REPORT_PENDING', updated_at = ?
+            WHERE id = ?
+          `,
+          args: [input.team_a_score, input.team_b_score, now, gameId],
+        });
+      } else {
+        gameId = randomUUID();
+        await db.execute({
+          sql: `
+            INSERT INTO games (
+              id, fixture_id, series_id, game_number, status,
+              team_a_score, team_b_score, winner_team_id, is_draw,
+              is_walkover, walkover_type, evidence_status, created_at, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `,
+          args: [
+            gameId,
+            series.fixture_id,
+            series.id,
+            input.game_number,
+            'REPORT_PENDING',
+            input.team_a_score,
+            input.team_b_score,
+            null,
+            1,
+            0,
+            'NONE',
+            input.evidence_status || 'RECEIVED',
+            now,
+            now,
+          ],
+        });
+      }
+
+      const tiedGgGame: Game = {
+        id: gameId,
+        fixture_id: series.fixture_id,
+        series_id: series.id,
+        game_number: input.game_number,
+        status: 'REPORT_PENDING',
+        team_a_score: input.team_a_score,
+        team_b_score: input.team_b_score,
+        winner_team_id: null,
+        is_draw: 1,
+        is_walkover: 0,
+        walkover_type: 'NONE',
+        evidence_status: input.evidence_status || 'RECEIVED',
+        created_at: existingGameRow ? String(existingGameRow.created_at) : now,
+        updated_at: now,
+      };
+
+      return {
+        series,
+        game: tiedGgGame,
+        is_tied_game: true,
+        is_replay_required: true,
+        is_series_complete: false,
+        winner_team_id: null,
+        next_game_number: input.game_number,
+        is_bo2_aggregate: true,
+        aggregate_score: { team_a: series.team_a_game_wins, team_b: series.team_b_game_wins },
+        needs_golden_goal: true,
+        message: `Golden Goal (game ke-${input.game_number}) masih seri (${input.team_a_score} - ${input.team_b_score}). Wajib diselesaikan hingga tercipta gol penentu.`,
+      };
+    }
+
+    // M1/M2 (draw allowed per game!) or decisive Golden Goal (game >= 3)
+    const gameWinnerId = isTied
+      ? null
+      : input.team_a_score > input.team_b_score
+        ? teamAId
+        : teamBId;
+    const isDrawFlag = isTied ? 1 : 0;
+
+    if (existingGameRow) {
+      gameId = String(existingGameRow.id);
+      await db.execute({
+        sql: `
+          UPDATE games
+          SET series_id = ?, team_a_score = ?, team_b_score = ?, winner_team_id = ?,
+              is_draw = ?, status = 'COMPLETED', updated_at = ?
+          WHERE id = ?
+        `,
+        args: [series.id, input.team_a_score, input.team_b_score, gameWinnerId, isDrawFlag, now, gameId],
+      });
+    } else {
+      gameId = randomUUID();
+      await db.execute({
+        sql: `
+          INSERT INTO games (
+            id, fixture_id, series_id, game_number, status,
+            team_a_score, team_b_score, winner_team_id, is_draw,
+            is_walkover, walkover_type, evidence_status, created_at, updated_at
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `,
+        args: [
+          gameId,
+          series.fixture_id,
+          series.id,
+          input.game_number,
+          'COMPLETED',
+          input.team_a_score,
+          input.team_b_score,
+          gameWinnerId,
+          isDrawFlag,
+          0,
+          'NONE',
+          input.evidence_status || 'VERIFIED',
+          now,
+          now,
+        ],
+      });
+    }
+
+    // Recompute full BO2 aggregate deterministically from persisted completed games
+    const allGamesRes = await db.execute({
+      sql: `
+        SELECT game_number, team_a_score, team_b_score, winner_team_id, status, is_walkover
+        FROM games
+        WHERE fixture_id = ? AND status = 'COMPLETED' AND is_walkover = 0
+        ORDER BY game_number ASC
+      `,
+      args: [series.fixture_id],
+    });
+    const completedRows = allGamesRes.rows.map((r) => {
+      const row = r as unknown as Record<string, unknown>;
+      return {
+        game_number: Number(row.game_number),
+        team_a_score: Number(row.team_a_score ?? 0),
+        team_b_score: Number(row.team_b_score ?? 0),
+        winner_team_id: row.winner_team_id ? String(row.winner_team_id) : null,
+      };
+    });
+
+    const g1 = completedRows.find((g) => g.game_number === 1);
+    const g2 = completedRows.find((g) => g.game_number === 2);
+    const gg = [...completedRows].reverse().find((g) => g.game_number >= 3 && g.winner_team_id);
+
+    const aggA = (g1?.team_a_score ?? 0) + (g2?.team_a_score ?? 0);
+    const aggB = (g1?.team_b_score ?? 0) + (g2?.team_b_score ?? 0);
+    const hasBothRegular = Boolean(g1 && g2);
+
+    let isSeriesComplete = false;
+    let seriesWinnerTeamId: string | null = null;
+    let nextGameNumber: number | null = null;
+    let needsGoldenGoal = false;
+    let isGoldenGoalDecider = false;
+
+    if (!hasBothRegular) {
+      nextGameNumber = !g1 ? 1 : 2;
+    } else if (aggA > aggB) {
+      isSeriesComplete = true;
+      seriesWinnerTeamId = teamAId;
+    } else if (aggB > aggA) {
+      isSeriesComplete = true;
+      seriesWinnerTeamId = teamBId;
+    } else if (gg?.winner_team_id) {
+      isSeriesComplete = true;
+      seriesWinnerTeamId = gg.winner_team_id;
+      isGoldenGoalDecider = true;
+    } else {
+      needsGoldenGoal = true;
+      nextGameNumber = 3;
+    }
+
+    const newSeriesStatus: Series['status'] = isSeriesComplete ? 'COMPLETED' : 'IN_PROGRESS';
+
+    await db.execute({
+      sql: `
+        UPDATE series
+        SET team_a_game_wins = ?, team_b_game_wins = ?,
+            status = ?, winner_team_id = ?, updated_at = ?
+        WHERE id = ?
+      `,
+      args: [aggA, aggB, newSeriesStatus, seriesWinnerTeamId, now, series.id],
+    });
+
+    await db.execute({
+      sql: 'UPDATE fixtures SET status = ?, updated_at = ? WHERE id = ?',
+      args: [isSeriesComplete ? 'COMPLETED' : 'IN_PROGRESS', now, series.fixture_id],
+    });
+
+    // Align GK award eligibility across M1/M2/M3 with the final BO2 match winner when decided
+    if (isSeriesComplete && seriesWinnerTeamId) {
+      await db.execute({
+        sql: `
+          UPDATE player_game_stats
+          SET is_award_eligible = CASE WHEN team_id = ? THEN 1 ELSE 0 END
+          WHERE game_id IN (SELECT id FROM games WHERE fixture_id = ?)
+            AND player_id IN (SELECT id FROM players WHERE position = 'GOALKEEPER' AND status IN ('ACTIVE', 'REPLACED'))
+        `,
+        args: [seriesWinnerTeamId, series.fixture_id],
+      });
+    }
+
+    if (fixtureStage === 'GROUP' && groupId) {
+      await recalculateAndPersistGroupStandings(db, tournamentId, groupId);
+    }
+
+    const updatedSeries: Series = {
+      ...series,
+      team_a_game_wins: aggA,
+      team_b_game_wins: aggB,
+      status: newSeriesStatus,
+      winner_team_id: seriesWinnerTeamId,
+      updated_at: now,
+    };
+
+    const recordedGame: Game = {
+      id: gameId,
+      fixture_id: series.fixture_id,
+      series_id: series.id,
+      game_number: input.game_number,
+      status: 'COMPLETED',
+      team_a_score: input.team_a_score,
+      team_b_score: input.team_b_score,
+      winner_team_id: gameWinnerId,
+      is_draw: isDrawFlag as 0 | 1,
+      is_walkover: 0,
+      walkover_type: 'NONE',
+      evidence_status: input.evidence_status || 'VERIFIED',
+      created_at: existingGameRow ? String(existingGameRow.created_at) : now,
+      updated_at: now,
+    };
+
+    let message = `Game ke-${input.game_number} tercatat (${input.team_a_score} - ${input.team_b_score}). Agregat sementara: ${aggA} - ${aggB}. Lanjut ke game ke-${nextGameNumber}.`;
+    if (isSeriesComplete && isGoldenGoalDecider) {
+      message = `Golden Goal selesai (${input.team_a_score} - ${input.team_b_score}). Agregat reguler tetap ${aggA} - ${aggB}. Pemenang: ${seriesWinnerTeamId}.`;
+    } else if (isSeriesComplete) {
+      message = `BO2 Agregat selesai (${aggA} - ${aggB}). Pemenang: ${seriesWinnerTeamId}.`;
+    } else if (needsGoldenGoal) {
+      message = `Game ke-${input.game_number} tercatat (${input.team_a_score} - ${input.team_b_score}). Agregat seri ${aggA} - ${aggB}! Wajib lanjut Golden Goal 5 menit (game ke-3).`;
+    }
+
+    return {
+      series: updatedSeries,
+      game: recordedGame,
+      is_tied_game: isTied,
+      is_replay_required: false,
+      is_series_complete: isSeriesComplete,
+      winner_team_id: seriesWinnerTeamId,
+      next_game_number: nextGameNumber,
+      is_bo2_aggregate: true,
+      aggregate_score: { team_a: aggA, team_b: aggB },
+      needs_golden_goal: needsGoldenGoal,
+      is_golden_goal_decider: isGoldenGoalDecider,
+      message,
+    };
+  }
 
   if (isTied) {
     // -------------------------------------------------------------------------

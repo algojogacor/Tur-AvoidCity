@@ -159,8 +159,22 @@ export function computeGroupStandings(
         teamA.losses += 1;
         teamB.losses += 1;
       }
-    } else if (game.is_draw || scoreA === scoreB) {
+    } else if (game.is_draw) {
       // Genuine in-game draw: 1 point each (FR-CALC-001)
+      teamA.draws += 1;
+      teamB.draws += 1;
+      teamA.points += 1;
+      teamB.points += 1;
+    } else if (game.winner_team_id === teamA.team_id) {
+      // Covers normal win AND BO2 tied-aggregate Golden Goal winner (3 pts, 0 draw)
+      teamA.wins += 1;
+      teamA.points += 3;
+      teamB.losses += 1;
+    } else if (game.winner_team_id === teamB.team_id) {
+      teamB.wins += 1;
+      teamB.points += 3;
+      teamA.losses += 1;
+    } else if (scoreA === scoreB) {
       teamA.draws += 1;
       teamB.draws += 1;
       teamA.points += 1;
@@ -223,7 +237,14 @@ export function computeGroupStandings(
         } else if (g.winner_team_id === b.team_id) {
           b.head_to_head_points += 3;
         }
-      } else if (g.is_draw || scoreA === scoreB) {
+      } else if (g.is_draw) {
+        a.head_to_head_points += 1;
+        b.head_to_head_points += 1;
+      } else if (g.winner_team_id === a.team_id) {
+        a.head_to_head_points += 3;
+      } else if (g.winner_team_id === b.team_id) {
+        b.head_to_head_points += 3;
+      } else if (scoreA === scoreB) {
         a.head_to_head_points += 1;
         b.head_to_head_points += 1;
       } else if (scoreA > scoreB) {
@@ -367,24 +388,80 @@ export async function recalculateAndPersistGroupStandings(
     };
   });
 
-  // Fetch approved/locked games for this group
+  // Fetch approved/locked games and series metadata for this group.
+  // For BO2 Aggregate Mini-Grup fixtures, collapse the fixture into 1 decisive
+  // match record once both regular games (+ optional Golden Goal) finish:
+  // GF/GA come strictly from M1+M2 aggregate and winner gets 3 pts (0 draws).
   const gamesResult = await db.execute({
     sql: `
-      SELECT g.id, g.fixture_id, f.team_a_id, f.team_b_id,
-             g.team_a_score, g.team_b_score, g.winner_team_id,
-             g.is_draw, g.is_walkover, g.walkover_type, g.status
-      FROM games g
-      JOIN fixtures f ON g.fixture_id = f.id
+      SELECT f.id AS fixture_id, f.team_a_id, f.team_b_id, f.status AS fixture_status,
+             s.format AS series_format, s.status AS series_status,
+             s.winner_team_id AS series_winner_team_id,
+             s.team_a_game_wins AS series_agg_a, s.team_b_game_wins AS series_agg_b,
+             g.id AS game_id, g.game_number, g.team_a_score, g.team_b_score,
+             g.winner_team_id, g.is_draw, g.is_walkover, g.walkover_type, g.status AS game_status
+      FROM fixtures f
+      LEFT JOIN series s ON s.fixture_id = f.id
+      LEFT JOIN games g ON g.fixture_id = f.id
       WHERE f.tournament_id = ? AND f.group_id = ?
+      ORDER BY f.created_at ASC, g.game_number ASC
     `,
     args: [tournamentId, groupId],
   });
 
-  const completedGames: CompletedGameRecord[] = gamesResult.rows.map((r) => {
+  const completedGames: CompletedGameRecord[] = [];
+  const handledBo2Fixtures = new Set<string>();
+
+  for (const r of gamesResult.rows) {
     const row = r as unknown as Record<string, unknown>;
-    return {
-      id: String(row.id),
-      fixture_id: String(row.fixture_id),
+    const fixtureId = String(row.fixture_id);
+    const seriesFormat = row.series_format ? String(row.series_format) : null;
+
+    if (seriesFormat === 'BO2') {
+      if (handledBo2Fixtures.has(fixtureId)) continue;
+
+      const fixtureStatus = String(row.fixture_status ?? '');
+      const seriesStatus = String(row.series_status ?? '');
+      const isWalkoverFixture = fixtureStatus === 'WALKOVER' || Number(row.is_walkover || 0) === 1;
+
+      if (isWalkoverFixture && row.game_id) {
+        handledBo2Fixtures.add(fixtureId);
+        completedGames.push({
+          id: String(row.game_id),
+          fixture_id: fixtureId,
+          team_a_id: String(row.team_a_id),
+          team_b_id: String(row.team_b_id),
+          team_a_score: row.team_a_score !== null ? Number(row.team_a_score) : 0,
+          team_b_score: row.team_b_score !== null ? Number(row.team_b_score) : 0,
+          winner_team_id: row.winner_team_id ? String(row.winner_team_id) : null,
+          is_draw: 0,
+          is_walkover: 1,
+          walkover_type: (row.walkover_type as WalkoverType) || 'SINGLE_FORFEIT',
+          status: 'WALKOVER',
+        });
+      } else if (seriesStatus === 'COMPLETED' && row.series_winner_team_id) {
+        handledBo2Fixtures.add(fixtureId);
+        completedGames.push({
+          id: row.game_id ? String(row.game_id) : fixtureId,
+          fixture_id: fixtureId,
+          team_a_id: String(row.team_a_id),
+          team_b_id: String(row.team_b_id),
+          team_a_score: Number(row.series_agg_a ?? 0),
+          team_b_score: Number(row.series_agg_b ?? 0),
+          winner_team_id: String(row.series_winner_team_id),
+          is_draw: 0,
+          is_walkover: 0,
+          walkover_type: 'NONE',
+          status: 'COMPLETED',
+        });
+      }
+      continue;
+    }
+
+    if (!row.game_id) continue;
+    completedGames.push({
+      id: String(row.game_id),
+      fixture_id: fixtureId,
       team_a_id: String(row.team_a_id),
       team_b_id: String(row.team_b_id),
       team_a_score: row.team_a_score !== null ? Number(row.team_a_score) : null,
@@ -393,9 +470,9 @@ export async function recalculateAndPersistGroupStandings(
       is_draw: Number(row.is_draw || 0),
       is_walkover: Number(row.is_walkover || 0),
       walkover_type: (row.walkover_type as WalkoverType) || null,
-      status: String(row.status),
-    };
-  });
+      status: String(row.game_status),
+    });
+  }
 
   const calculatedStandings = computeGroupStandings(
     tournamentId,

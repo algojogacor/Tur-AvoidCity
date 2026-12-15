@@ -450,6 +450,8 @@ export interface FixtureScheduleDisplayItem {
   /** Plain clickable contact strings (e.g. `+62...`) without WA mentions. */
   teamAContactDisplay?: string | null;
   teamBContactDisplay?: string | null;
+  seriesFormat?: string | null;
+  playedGamesCount?: number | null;
   status?: string | null;
   teamAScore?: number | null;
   teamBScore?: number | null;
@@ -502,14 +504,35 @@ export function formatFixturesSchedule(
 
         if (isDone) {
           const woSuffix = item.isWalkover ? ' _(WO)_' : '';
-          lines.push(`  ✅ *${item.teamAName}*  ${item.teamAScore} - ${item.teamBScore}  *${item.teamBName}*${woSuffix}`);
+          const ggSuffix =
+            !item.isWalkover &&
+            item.seriesFormat === 'BO2' &&
+            item.teamAScore === item.teamBScore
+              ? ' _(GG)_'
+              : '';
+          lines.push(`  ✅ *${item.teamAName}*  ${item.teamAScore} - ${item.teamBScore}  *${item.teamBName}*${woSuffix}${ggSuffix}`);
         } else {
           const hostLabel = item.leftSideHostName ? `(Host: ${item.leftSideHostName})` : '(Host)';
+          const formatBadge =
+            item.seriesFormat === 'BO2'
+              ? ' [BO2 Agregat]'
+              : item.seriesFormat === 'BO3'
+                ? ' [BO3 Live]'
+                : '';
+          const interimAgg =
+            item.seriesFormat === 'BO2' &&
+            (item.playedGamesCount ?? 0) > 0 &&
+            item.teamAScore !== null &&
+            item.teamAScore !== undefined &&
+            item.teamBScore !== null &&
+            item.teamBScore !== undefined
+              ? ` _(Agregat M1: ${item.teamAScore}-${item.teamBScore})_`
+              : '';
           const tagA = item.teamAContactDisplay ?? (item.teamADelegatePhone ? `@${item.teamADelegatePhone}` : '');
           const tagB = item.teamBContactDisplay ?? (item.teamBDelegatePhone ? `@${item.teamBDelegatePhone}` : '');
           const hasTags = Boolean(tagA || tagB);
 
-          lines.push(`  ⏳ *${item.teamAName}* vs *${item.teamBName}* ${hostLabel}`);
+          lines.push(`  ⏳ *${item.teamAName}* vs *${item.teamBName}* ${hostLabel}${formatBadge}${interimAgg}`);
           if (hasTags) {
             lines.push(`     👤 ${tagA || '-'} vs ${tagB || '-'}`);
           }
@@ -537,7 +560,7 @@ export interface KnockoutBracketFixtureItem {
   roundCode: string;
   teamAName: string;
   teamBName: string;
-  seriesFormat: 'BO1' | 'BO3' | 'BO5';
+  seriesFormat: 'BO1' | 'BO2' | 'BO3' | 'BO5';
   targetWins: number;
 }
 
@@ -793,7 +816,7 @@ export function formatKnockoutBracketAnnouncement(
 export interface SeriesGameReportMessageParams {
   tournamentName: string;
   roundCode: string;
-  seriesFormat: 'BO1' | 'BO3' | 'BO5';
+  seriesFormat: 'BO1' | 'BO2' | 'BO3' | 'BO5';
   gameNumber: number;
   teamAName: string;
   teamBName: string;
@@ -805,6 +828,8 @@ export interface SeriesGameReportMessageParams {
   seriesScoreB: number;
   winnerTeamName?: string | null;
   nextGameNumber?: number | null;
+  needsGoldenGoal?: boolean;
+  isGoldenGoalDecider?: boolean;
 }
 
 /**
@@ -813,26 +838,42 @@ export interface SeriesGameReportMessageParams {
 export function formatSeriesGameReportMessage(params: SeriesGameReportMessageParams): string {
   const lines: string[] = [];
   const roundLabel = knockoutRoundLabel(params.roundCode);
+  const isBo2 = params.seriesFormat === 'BO2';
+  const formatDisplay = isBo2 ? 'BO2 Agregat' : params.seriesFormat;
 
   if (params.isReplay) {
     lines.push(`🔁 *HASIL GAME KNOCKOUT (WAJIB REPLAY)*`);
+  } else if (isBo2 && params.isSeriesComplete && params.isGoldenGoalDecider) {
+    lines.push(`⚡ *GOLDEN GOAL TERCATAT — MATCH SELESAI*`);
   } else {
-    lines.push(`✅ *HASIL GAME KNOCKOUT TERCATAT*`);
+    lines.push(`✅ *HASIL GAME TERCATAT*`);
   }
   lines.push('──────────────────────────────');
   lines.push(`🏆 *Turnamen:* ${params.tournamentName}`);
-  lines.push(`⚔️ *Series:* ${params.teamAName} vs ${params.teamBName} (${roundLabel}, ${params.seriesFormat})`);
+  lines.push(`⚔️ *Match:* ${params.teamAName} vs ${params.teamBName} (${roundLabel}, ${formatDisplay})`);
   lines.push(`🎮 *Game ke-${params.gameNumber}:* ${params.teamAName} ${params.teamAScore} — ${params.teamBScore} ${params.teamBName}`);
   lines.push('');
   if (params.isReplay) {
-    lines.push(`📊 *Skor Series:* ${params.seriesScoreA} — ${params.seriesScoreB}`);
+    lines.push(`📊 *${isBo2 ? 'Agregat Reguler' : 'Skor Series'}:* ${params.seriesScoreA} — ${params.seriesScoreB}`);
     lines.push('🔁 Game seri wajib di-replay pada slot yang sama (D-028). Hasil replay akan menggantikan hasil ini.');
   } else if (params.isSeriesComplete) {
-    lines.push(`📊 *Skor Series Akhir:* ${params.seriesScoreA} — ${params.seriesScoreB}`);
-    lines.push(`🏆 *Pemenang Series:* *${params.winnerTeamName || '-'}*`);
-    lines.push(`⚔️ Series selesai — pertandingan berstatus COMPLETED.`);
+    if (isBo2 && params.isGoldenGoalDecider) {
+      lines.push(`📊 *Agregat Reguler (M1+M2):* ${params.seriesScoreA} — ${params.seriesScoreB} _(Penentu: Golden Goal)_`);
+    } else {
+      lines.push(`📊 *${isBo2 ? 'Skor Agregat Akhir' : 'Skor Series Akhir'}:* ${params.seriesScoreA} — ${params.seriesScoreB}`);
+    }
+    lines.push(`🏆 *Pemenang:* *${params.winnerTeamName || '-'}*`);
+    lines.push(`⚔️ Match selesai — status COMPLETED.`);
     if (params.nextGameNumber === null) {
-      lines.push('💡 _Series ini sudah selesai; tidak ada game lanjutan._');
+      lines.push('💡 _Pertandingan ini sudah selesai; tidak ada game lanjutan._');
+    }
+  } else if (isBo2) {
+    lines.push(`📊 *Agregat Sementara:* ${params.seriesScoreA} — ${params.seriesScoreB}`);
+    if (params.needsGoldenGoal) {
+      lines.push('⚡ Agregat M1+M2 seri! Lanjut *Golden Goal 5 Menit* (kick-off acak, gol pertama menang).');
+    } else {
+      lines.push(`➡️ Lanjut ke *game ke-${params.nextGameNumber} (M2)*.`);
+      lines.push('💡 _BO2 Agregat: 2 game x 6 menit, pemenang ditentukan dari total gol M1 + M2._');
     }
   } else {
     lines.push(`📊 *Skor Series:* ${params.seriesScoreA} — ${params.seriesScoreB}`);
@@ -1158,6 +1199,6 @@ export function formatSemifinalBracketTree(params: SemifinalBracketTreeParams): 
   lines.push('👑 *GRAND FINAL (BO3 — LIVE)*');
   lines.push(`  ⚔️ *${params.grandFinal.teamAName}* vs *${params.grandFinal.teamBName}*${scoreOf(params.grandFinal)}`);
   lines.push('──────────────────────────────');
-  lines.push('💡 _Format: BO3 (First to 2 wins). Room dibuat oleh Host/Streamer panitia._');
+  lines.push('💡 _Format: BO3 Live TikTok AVOID (6 menit/game, First to 2 wins). Room dibuat oleh Host/Streamer panitia._');
   return lines.join('\n');
 }

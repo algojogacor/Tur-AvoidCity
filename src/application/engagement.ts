@@ -87,7 +87,7 @@ export class EngagementService {
           'maksimal 4 baris, bahasa santai. Output HANYA pantunnya (4 baris), tanpa pembukaan/penjelasan.',
         prompt:
           `Buat satu pantun 4 baris (ab-ab) bertema Flash Peak / ${tourneyLabel}. Acak temanya: bisa soal skill karakter, ` +
-          'match 7 menit, no offside, roster, jadwal, semangat tim, atau vibe komunitas. Jangan ulang pantun yang umum.',
+          `${minAvo ? 'match 6 menit BO2 agregat' : 'match 7 menit'}, no offside, roster, jadwal, semangat tim, atau vibe komunitas. Jangan ulang pantun yang umum.`,
         temperature: 0.9,
         timeout_ms: 15_000,
         correlation_id: `pantun-${randomUUID().slice(0, 8)}`,

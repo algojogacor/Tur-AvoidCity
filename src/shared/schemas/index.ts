@@ -254,7 +254,7 @@ export const fixtureSchema = z.object({
 // Series
 // =============================================================================
 
-export const seriesFormatSchema = z.enum(['BO1', 'BO3', 'BO5']);
+export const seriesFormatSchema = z.enum(['BO1', 'BO2', 'BO3', 'BO5']);
 export const seriesStatusSchema = z.enum(['PENDING', 'IN_PROGRESS', 'COMPLETED']);
 
 export const seriesSchema = z.object({

@@ -182,9 +182,12 @@ describe('Avoid City Bracket Commands & Trigger Integration', () => {
     for (let i = 1; i < r24Res.rows.length; i++) {
       const fId = String((r24Res.rows[i] as Record<string, unknown>).fixture_id);
       const countBeforeRes = sentImages.length;
-      const koresRes = await runInbound(`!kores ${fId} 1 3-1`);
-      expect(koresRes.commandResult?.success).toBe(true);
+      const m1Res = await runInbound(`!kores ${fId} 1 3-1`);
+      expect(m1Res.commandResult?.success).toBe(true);
       expect(sentImages).toHaveLength(countBeforeRes + 1);
+      const m2Res = await runInbound(`!kores ${fId} 2 0-0`);
+      expect(m2Res.commandResult?.success).toBe(true);
+      expect(sentImages).toHaveLength(countBeforeRes + 2);
     }
 
     // 6. !startknockout advances to 12 Besar and auto-emits updated PNG
@@ -193,17 +196,24 @@ describe('Avoid City Bracket Commands & Trigger Integration', () => {
     expect(advRes.commandResult?.success).toBe(true);
     expect(sentImages).toHaveLength(countBeforeAdv + 1);
 
-    // 7. Complete all 12 Besar games directly, advance with !startknockout when renderer fails -> must NEVER fail official command
+    // 7. Complete all 12 Besar games (BO2: M1 + M2), advance with !startknockout when renderer fails -> must NEVER fail official command
     const r12Series = await db.execute({
       sql: `SELECT s.id AS series_id FROM fixtures f JOIN series s ON s.fixture_id = f.id
             WHERE f.tournament_id = ? AND f.round_code = 'ROUND_OF_12'`,
       args: [tournamentId],
     });
     for (const r of r12Series.rows) {
+      const sId = String((r as Record<string, unknown>).series_id);
       await recordSeriesGameResult(db, {
-        series_id: String((r as Record<string, unknown>).series_id),
+        series_id: sId,
         game_number: 1,
         team_a_score: 2,
+        team_b_score: 0,
+      });
+      await recordSeriesGameResult(db, {
+        series_id: sId,
+        game_number: 2,
+        team_a_score: 1,
         team_b_score: 0,
       });
     }

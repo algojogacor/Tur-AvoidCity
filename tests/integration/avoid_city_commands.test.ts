@@ -95,12 +95,12 @@ describe('Avoid City WhatsApp commands (AVOID_CITY mode)', () => {
 
     expect(res.commandResult?.success).toBe(true);
     expect(res.replyText).toContain('AVOID CITY');
-    expect(res.replyText).toContain('BO1 7 menit');
+    expect(res.replyText).toContain('BO2 Agregat');
 
     const t = await db.execute("SELECT config_json FROM tournaments WHERE name = 'Avoid City Tournament S1'");
     const config = JSON.parse(String(t.rows[0].config_json));
     expect(config.format).toBe('AVOID_CITY');
-    expect(config.game_duration_minutes).toBe(7);
+    expect(config.game_duration_minutes).toBe(6);
     expect(config.grace_period_minutes).toBe(5);
   });
 
@@ -142,10 +142,10 @@ describe('Avoid City WhatsApp commands (AVOID_CITY mode)', () => {
     // !bagan shows the same bracket tree.
     const baganRes = await app.handleInboundMessage(createTextMessage(regularUserJid, centralGroupJid, '!bagan'));
     expect(baganRes.commandResult?.success).toBe(true);
-    expect(baganRes.replyText).toContain('BABAK 24 BESAR (BO1 — 7 MENIT)');
+    expect(baganRes.replyText).toContain('BABAK PENDAHULUAN (BO2 AGREGAT — 2x6 MENIT)');
     expect(baganRes.replyText).toContain('BAGAN KIRI');
 
-    // 4 real BO1 fixtures (2 per bracket with 16 teams).
+    // 4 real BO2 fixtures (2 per bracket with 16 teams).
     const fixtures = await db.execute({
       sql: "SELECT COUNT(*) AS c FROM fixtures WHERE tournament_id = ? AND round_code = 'ROUND_OF_24'",
       args: [tournamentId],
@@ -253,28 +253,44 @@ describe('Avoid City WhatsApp commands (AVOID_CITY mode)', () => {
     }
   });
 
-  it('!rule shows the Avoid City ruleset (7 menit, 5 MENIT WO, prizepool) — never Gojiha numbers', async () => {
+  it('!rule shows the final Avoid City BO2 Aggregate 17-team ruleset & Rp216.000 prizepool — never old 24-team/BO1/Rp300k/Gojiha numbers', async () => {
     await createAvoidCityTournament();
     const app = createApp({ db, organizerPhone, centralGroupJid });
 
     const res = await app.handleInboundMessage(createTextMessage(regularUserJid, centralGroupJid, '!rule'));
 
     expect(res.commandResult?.success).toBe(true);
-    expect(res.replyText).toContain('7 menit');
-    expect(res.replyText).toContain('5 MENIT');
-    expect(res.replyText).toContain('Rp 300.000');
-    expect(res.replyText).toContain('Rp 48.000');
-    expect(res.replyText).toContain('19.00–22.00 WIB');
-    expect(res.replyText).toContain('Rp 12.000');
-    expect(res.replyText).toContain('BO3');
-    expect(res.replyText).toContain('Top 2 tiap grup');
-    expect(res.replyText).toContain('Juara 1, 2 & 3');
-    expect(res.replyText).toContain('perubahan rule akan diumumkan menyusul');
-    expect(res.replyText).toContain('rekap manual oleh panitia hanya dilakukan ketika pembacaan otomatis gagal');
-    expect(res.replyText).toContain('tidak perlu kirim screenshot');
-    expect(res.replyText).toContain('0813-7274-7250');
-    expect(res.replyText).not.toContain('10 menit');
-    expect(res.replyText).not.toContain('BO5');
+    const txt = res.replyText || '';
+    expect(txt).toContain('17 Tim');
+    expect(txt).toContain('5 match BO2 Agregat');
+    expect(txt).toContain('7 tim mendapat BYE');
+    expect(txt).toContain('BO2 Agregat');
+    expect(txt).toContain('6 menit');
+    expect(txt).toContain('Golden Goal 5 menit');
+    expect(txt).toContain('kick-off acak');
+    expect(txt).toContain('5 MENIT');
+    expect(txt).toContain('Rp216.000');
+    expect(txt).toContain('Rp108.000');
+    expect(txt).toContain('Rp65.000');
+    expect(txt).toContain('Rp43.000');
+    expect(txt).toContain('14 hari kerja');
+    expect(txt).toContain('19.00–22.00 WIB');
+    expect(txt).toContain('19.30 WIB');
+    expect(txt).toContain('19.40 WIB');
+    expect(txt).toContain('TikTok AVOID');
+    expect(txt).toContain('BO3 Live');
+    expect(txt).toContain('Top 2');
+    expect(txt).toContain('!nomor');
+    expect(txt).toContain('!setgk');
+    expect(txt).toContain('0813-7274-7250');
+    // Must never leak old TM rules (24 teams, BO1, 7m, Rp300k, Diamond) or Gojiha rules (10m, BO5)
+    expect(txt.toLowerCase()).not.toContain('24 tim');
+    expect(txt).not.toContain('BO1');
+    expect(txt).not.toContain('300.000');
+    expect(txt).not.toContain('7 menit');
+    expect(txt.toLowerCase()).not.toContain('diamond');
+    expect(txt).not.toContain('10 menit');
+    expect(txt).not.toContain('BO5');
   });
 
   it('routes plain-text "Min Avo" mentions to the AI persona (no provider → friendly fallback)', async () => {
@@ -383,7 +399,7 @@ describe('Avoid City WhatsApp commands (AVOID_CITY mode)', () => {
     const statusRes = await app.handleInboundMessage(createTextMessage(regularUserJid, centralGroupJid, '!status'));
     expect(statusRes.commandResult?.success).toBe(true);
     expect(statusRes.replyText).toContain('2 / 24 Tim');
-    expect(statusRes.replyText).toContain('24 Besar');
+    expect(statusRes.replyText).toContain('Pendahuluan');
     expect(statusRes.replyText).not.toContain('4 Grup');
 
     // Exact code match (!roster atl)

@@ -155,7 +155,8 @@ export function generateBalancedRoundRobin(
  */
 export async function generateGroupStageFixtures(
   db: Client,
-  tournamentId: string
+  tournamentId: string,
+  options?: { seriesFormat?: 'BO1' | 'BO2' }
 ): Promise<Fixture[]> {
   // Retrieve groups for this tournament via group_draws
   const groupsResult = await db.execute({
@@ -253,34 +254,50 @@ export async function generateGroupStageFixtures(
         ],
       });
 
-      // Group stage fixtures consist of exactly 1 game
-      const gameId: UUID = randomUUID();
-      await db.execute({
-        sql: `
-          INSERT INTO games (
-            id, fixture_id, series_id, game_number, status,
-            team_a_score, team_b_score, winner_team_id, is_draw,
-            is_walkover, walkover_type, evidence_status, created_at, updated_at
-          )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `,
-        args: [
-          gameId,
-          fixtureId,
-          null,
-          1,
-          'SCHEDULED',
-          null,
-          null,
-          null,
-          0,
-          0,
-          'NONE',
-          'PENDING',
-          now,
-          now,
-        ],
-      });
+      if (options?.seriesFormat === 'BO2') {
+        // Avoid City Mini-Grup X/Y: BO2 aggregate series (M1 + M2, optional Golden Goal M3).
+        const seriesId: UUID = randomUUID();
+        await db.execute({
+          sql: `
+            INSERT INTO series (
+              id, fixture_id, format, target_wins, status,
+              winner_team_id, team_a_game_wins, team_b_game_wins,
+              created_at, updated_at
+            )
+            VALUES (?, ?, 'BO2', 2, 'PENDING', NULL, 0, 0, ?, ?)
+          `,
+          args: [seriesId, fixtureId, now, now],
+        });
+      } else {
+        // Group stage fixtures consist of exactly 1 game (Gojiha BO1)
+        const gameId: UUID = randomUUID();
+        await db.execute({
+          sql: `
+            INSERT INTO games (
+              id, fixture_id, series_id, game_number, status,
+              team_a_score, team_b_score, winner_team_id, is_draw,
+              is_walkover, walkover_type, evidence_status, created_at, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `,
+          args: [
+            gameId,
+            fixtureId,
+            null,
+            1,
+            'SCHEDULED',
+            null,
+            null,
+            null,
+            0,
+            0,
+            'NONE',
+            'PENDING',
+            now,
+            now,
+          ],
+        });
+      }
 
       generatedFixtures.push(fixture);
     }
@@ -734,10 +751,10 @@ export interface CreateKnockoutFixtureWithSeriesOptions {
   teamAId: UUID;
   teamBId: UUID;
   /**
-   * Series format for the fixture (BO1 for the Avoid City 24/12 Besar rounds,
-   * BO3 for SF/3rd Place/Grand Final per RULESBOOK.md §4).
+   * Series format for the fixture (BO2 aggregate for Avoid City Pendahuluan/12 Besar,
+   * BO3 for SF/3rd Place/Grand Final).
    */
-  format: 'BO1' | 'BO3' | 'BO5';
+  format: 'BO1' | 'BO2' | 'BO3' | 'BO5';
   /**
    * Explicit target wins override. Defaults to the natural target of the
    * format (BO1 = 1, BO3 = 2, BO5 = 3).

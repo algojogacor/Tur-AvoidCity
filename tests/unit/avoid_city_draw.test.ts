@@ -44,7 +44,7 @@ describe('Avoid City 24 Besar Draw (AVOID_CITY format)', () => {
     return t.id;
   }
 
-  it('persists AVOID_CITY format and config defaults (7 minutes, 19:00-22:00, 5-minute WO grace)', async () => {
+  it('persists AVOID_CITY format and config defaults (6 minutes, 19:00-22:00, 5-minute WO grace)', async () => {
     const tournamentId = await createAvoidCityTournament();
 
     expect(await getTournamentFormat(db, tournamentId)).toBe('AVOID_CITY');
@@ -56,19 +56,19 @@ describe('Avoid City 24 Besar Draw (AVOID_CITY format)', () => {
     });
     const config = JSON.parse(String(res.rows[0].config_json));
     expect(config.format).toBe('AVOID_CITY');
-    expect(config.game_duration_minutes).toBe(7);
+    expect(config.game_duration_minutes).toBe(6);
     expect(config.kickoff_time).toBe('19:00');
     expect(config.confirmation_deadline).toBe('22:00');
     expect(config.grace_period_minutes).toBe(5);
     expect(config.points_win).toBe(3);
-    expect(config.points_draw).toBe(1);
+    expect(config.points_draw).toBe(0);
     expect(config.points_loss).toBe(0);
     expect(config.wo_goals_winner).toBe(3);
     expect(config.wo_goals_loser).toBe(0);
     expect(config.ko_transfer_open).toBe(false);
   });
 
-  it('splits 24 teams into Bagan Kiri (12) and Bagan Kanan (12) with M-L1..L6 / M-R1..R6 BO1 matches', async () => {
+  it('splits 24 teams into Bagan Kiri (12) and Bagan Kanan (12) with M-L1..L6 / M-R1..R6 BO2 matches', async () => {
     const tournamentId = await createAvoidCityTournament();
     await seedTeams(tournamentId, 24);
 
@@ -90,7 +90,7 @@ describe('Avoid City 24 Besar Draw (AVOID_CITY format)', () => {
     const teamIds = allTeams.map((t) => t!.team_id);
     expect(new Set(teamIds).size).toBe(24);
 
-    // Fixtures: ROUND_OF_24, left-side host = team_a, BO1 series with target 1.
+    // Fixtures: ROUND_OF_24, left-side host = team_a, BO2 aggregate series with target 2.
     const fixturesRes = await db.execute({
       sql: `SELECT f.id, f.round_code, f.team_a_id, f.team_b_id, f.left_side_team_id,
                    s.format, s.target_wins
@@ -102,8 +102,8 @@ describe('Avoid City 24 Besar Draw (AVOID_CITY format)', () => {
     const first = fixturesRes.rows[0] as Record<string, unknown>;
     expect(String(first.round_code)).toBe('ROUND_OF_24');
     expect(String(first.team_a_id)).toBe(String(first.left_side_team_id));
-    expect(String(first.format)).toBe('BO1');
-    expect(Number(first.target_wins)).toBe(1);
+    expect(String(first.format)).toBe('BO2');
+    expect(Number(first.target_wins)).toBe(2);
 
     // Left bracket fixtures were created before right bracket fixtures.
     const metaRes = await db.execute({

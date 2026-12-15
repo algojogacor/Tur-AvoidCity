@@ -78,6 +78,8 @@ export class MatchSummaryExtractor {
         assists: p.assists,
         passes: p.passes,
         defense: p.defense,
+        is_goalkeeper: p.is_goalkeeper,
+        saves: p.saves,
       })),
       team_b_players: parsed.team_b_players.map((p) => ({
         nickname_raw: p.nickname_raw, // Raw Unicode preserved unchanged!
@@ -86,6 +88,8 @@ export class MatchSummaryExtractor {
         assists: p.assists,
         passes: p.passes,
         defense: p.defense,
+        is_goalkeeper: p.is_goalkeeper,
+        saves: p.saves,
       })),
       confidence: parsed.confidence,
       unreadable_fields: parsed.unreadable_fields,
