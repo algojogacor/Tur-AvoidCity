@@ -447,6 +447,9 @@ export interface FixtureScheduleDisplayItem {
   teamBDelegatePhone?: string | null;
   teamADelegateJid?: string | null;
   teamBDelegateJid?: string | null;
+  /** Plain clickable contact strings (e.g. `+62...`) without WA mentions. */
+  teamAContactDisplay?: string | null;
+  teamBContactDisplay?: string | null;
   status?: string | null;
   teamAScore?: number | null;
   teamBScore?: number | null;
@@ -502,8 +505,8 @@ export function formatFixturesSchedule(
           lines.push(`  ✅ *${item.teamAName}*  ${item.teamAScore} - ${item.teamBScore}  *${item.teamBName}*${woSuffix}`);
         } else {
           const hostLabel = item.leftSideHostName ? `(Host: ${item.leftSideHostName})` : '(Host)';
-          const tagA = item.teamADelegatePhone ? `@${item.teamADelegatePhone}` : '';
-          const tagB = item.teamBDelegatePhone ? `@${item.teamBDelegatePhone}` : '';
+          const tagA = item.teamAContactDisplay ?? (item.teamADelegatePhone ? `@${item.teamADelegatePhone}` : '');
+          const tagB = item.teamBContactDisplay ?? (item.teamBDelegatePhone ? `@${item.teamBDelegatePhone}` : '');
           const hasTags = Boolean(tagA || tagB);
 
           lines.push(`  ⏳ *${item.teamAName}* vs *${item.teamBName}* ${hostLabel}`);

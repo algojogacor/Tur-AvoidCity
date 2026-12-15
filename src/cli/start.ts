@@ -29,6 +29,8 @@ import { MistralAdapter } from '../ai/providers/mistral.js';
 import type { ProviderAdapter } from '../ai/adapter.js';
 import { createApp } from '../index.js';
 import { runMigrations } from '../db/migrate.js';
+import { findLatestAvoidCityTournamentId } from '../competition/avoid-city-bracket-image.js';
+import { syncAvoidCityTeamContacts } from '../competition/avoid-city-contacts.js';
 
 // --- Load .env file manually without external dotenv dependency ---
 function loadEnv() {
@@ -72,6 +74,13 @@ async function main() {
       console.log(`[DB] Applied ${migrationResult.applied.length} migration(s): ${migrationResult.applied.join(', ')}`);
     } else {
       console.log('[DB] Database schema is up to date.');
+    }
+    const avoidTournamentId = await findLatestAvoidCityTournamentId(db);
+    if (avoidTournamentId) {
+      const contactSync = await syncAvoidCityTeamContacts(db, avoidTournamentId);
+      if (contactSync.synced > 0) {
+        console.log(`[DB] Synced ${contactSync.synced} Avoid City official representative contact(s).`);
+      }
     }
   } catch (err) {
     console.error('[DB] Database migration failed. Aborting startup to prevent running with an invalid schema:', err instanceof Error ? err.message : err);

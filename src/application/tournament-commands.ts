@@ -51,6 +51,13 @@ import {
   renderAvoidCityBracketPng,
 } from '../competition/avoid-city-bracket-image.js';
 import {
+  ensureTeamContactsTable,
+  formatAvoidCityNomorMessage,
+  formatClickablePhone,
+  getAvoidCityTeamContacts,
+  syncAvoidCityTeamContacts,
+} from '../competition/avoid-city-contacts.js';
+import {
   recordSeriesGameResult,
   getSeriesByFixture,
   evaluateSeriesProgress,
@@ -144,6 +151,8 @@ export interface TournamentCommandDeps {
     isOrganizer?: boolean
   ) => Promise<ApprovalOutcome>;
   findVersionByMessageKey: (messageKey: string) => Promise<ReportVersion | null>;
+  /** Per-group cooldown window in ms for `!nomor` (default: 60_000). */
+  nomorCooldownMs?: number;
 }
 
 export interface ParsedRosterInput {
@@ -1417,6 +1426,11 @@ export function registerTournamentCommands(
 
     const wantsSpecificGroup = /\b(?:grup|group)\s*[a-z0-9]+\b/i.test(rawFilter);
     const isAvoidCitySchedule = await checkAvoidCityMode();
+    if (isAvoidCitySchedule) {
+      await syncAvoidCityTeamContacts(db, tournamentId);
+    } else {
+      await ensureTeamContactsTable(db);
+    }
     let stageFilterSql = '';
     let orderBySql = 'ORDER BY g.group_code ASC, f.round_code ASC';
     if (!wantsSpecificGroup) {
@@ -1465,6 +1479,8 @@ export function registerTournamentCommands(
           COALESCE(s.team_a_game_wins, (SELECT gm.team_a_score FROM games gm WHERE gm.fixture_id = f.id ORDER BY gm.game_number DESC LIMIT 1)) as team_a_score,
           COALESCE(s.team_b_game_wins, (SELECT gm.team_b_score FROM games gm WHERE gm.fixture_id = f.id ORDER BY gm.game_number DESC LIMIT 1)) as team_b_score,
           COALESCE((SELECT gm.is_walkover FROM games gm WHERE gm.fixture_id = f.id ORDER BY gm.game_number DESC LIMIT 1), 0) as is_walkover,
+          tca.contact_phone as team_a_contact_phone,
+          tcb.contact_phone as team_b_contact_phone,
           (SELECT raw_address FROM whatsapp_identities WHERE delegate_id = ta.delegate_id ORDER BY is_primary DESC, created_at ASC LIMIT 1) as delegate_a_address,
           (SELECT raw_address FROM whatsapp_identities WHERE delegate_id = tb.delegate_id ORDER BY is_primary DESC, created_at ASC LIMIT 1) as delegate_b_address
         FROM fixtures f
@@ -1472,6 +1488,8 @@ export function registerTournamentCommands(
         LEFT JOIN series s ON s.fixture_id = f.id
         JOIN teams ta ON f.team_a_id = ta.id
         JOIN teams tb ON f.team_b_id = tb.id
+        LEFT JOIN team_contacts tca ON tca.team_id = ta.id
+        LEFT JOIN team_contacts tcb ON tcb.team_id = tb.id
         LEFT JOIN teams tl ON f.left_side_team_id = tl.id
         WHERE f.tournament_id = ? ${stageFilterSql}
         ${orderBySql}
@@ -1485,12 +1503,20 @@ export function registerTournamentCommands(
 
     const mentionsSet = new Set<string>();
     let scheduleItems: FixtureScheduleDisplayItem[] = fixturesRes.rows.map((r: any) => {
+      const officialContactA = r.team_a_contact_phone ? String(r.team_a_contact_phone) : null;
+      const officialContactB = r.team_b_contact_phone ? String(r.team_b_contact_phone) : null;
       const rawAddrA = r.delegate_a_address ? String(r.delegate_a_address) : null;
       const rawAddrB = r.delegate_b_address ? String(r.delegate_b_address) : null;
 
       let phoneA: string | null = null;
       let jidA: string | null = null;
-      if (rawAddrA) {
+      let contactDisplayA: string | null = null;
+
+      if (isAvoidCitySchedule) {
+        contactDisplayA = officialContactA ?? formatClickablePhone(rawAddrA);
+      } else if (officialContactA) {
+        contactDisplayA = officialContactA;
+      } else if (rawAddrA) {
         jidA = jidNormalizedUser(rawAddrA);
         phoneA = jidA.replace(/@.*$/, '');
         mentionsSet.add(jidA);
@@ -1498,7 +1524,13 @@ export function registerTournamentCommands(
 
       let phoneB: string | null = null;
       let jidB: string | null = null;
-      if (rawAddrB) {
+      let contactDisplayB: string | null = null;
+
+      if (isAvoidCitySchedule) {
+        contactDisplayB = officialContactB ?? formatClickablePhone(rawAddrB);
+      } else if (officialContactB) {
+        contactDisplayB = officialContactB;
+      } else if (rawAddrB) {
         jidB = jidNormalizedUser(rawAddrB);
         phoneB = jidB.replace(/@.*$/, '');
         mentionsSet.add(jidB);
@@ -1518,6 +1550,8 @@ export function registerTournamentCommands(
         teamBDelegatePhone: phoneB,
         teamADelegateJid: jidA,
         teamBDelegateJid: jidB,
+        teamAContactDisplay: contactDisplayA,
+        teamBContactDisplay: contactDisplayB,
         status: r.fixture_status ? String(r.fixture_status) : null,
         teamAScore: scoreA,
         teamBScore: scoreB,
@@ -1554,9 +1588,13 @@ export function registerTournamentCommands(
     return {
       success: true,
       responseText: scheduleMsg,
-      metadata: {
-        mentions: Array.from(mentionsSet),
-      },
+      ...(mentionsSet.size > 0
+        ? {
+            metadata: {
+              mentions: Array.from(mentionsSet),
+            },
+          }
+        : {}),
     };
   };
 
@@ -1576,6 +1614,63 @@ export function registerTournamentCommands(
     allowedInGroup: true,
     description: 'Menampilkan jadwal pertandingan resmi turnamen',
     handler: scheduleHandler,
+  });
+
+  // !nomor — Daftar nomor WA perwakilan resmi 17 tim (khusus grup resmi, format +62... tanpa tag/mention)
+  const nomorCooldownByChat = new Map<string, number>();
+  const nomorCooldownMs = deps.nomorCooldownMs ?? 60_000;
+
+  router.registerCommand({
+    command: 'nomor',
+    requiredRole: 'ANY',
+    allowedInDm: false,
+    allowedInGroup: true,
+    allowOutsideCentralGroup: false,
+    description: 'Menampilkan daftar nomor WA perwakilan resmi seluruh tim untuk koordinasi match',
+    handler: async (ctx: CommandContext) => {
+      const isGroupChat = ctx.message.chat_id.endsWith('@g.us');
+      if (!isGroupChat || !ctx.isCentralGroup) {
+        return {
+          success: false,
+          error: 'UNAUTHORIZED_GROUP',
+          responseText: '⚠️ Command *!nomor* hanya dapat digunakan di grup resmi AVOID CITY TOURNAMENT S1.',
+        };
+      }
+
+      const nowMs = Date.now();
+      const lastSentMs = nomorCooldownByChat.get(ctx.message.chat_id) ?? 0;
+      const elapsedMs = nowMs - lastSentMs;
+      if (lastSentMs > 0 && elapsedMs < nomorCooldownMs) {
+        const waitSec = Math.max(1, Math.ceil((nomorCooldownMs - elapsedMs) / 1000));
+        return {
+          success: false,
+          error: 'COOLDOWN',
+          responseText: `⏳ Daftar nomor perwakilan baru saja dikirim. Silakan cek pesan sebelumnya atau tunggu *${waitSec} detik* lagi.`,
+        };
+      }
+
+      const avoidTournamentId = await findLatestAvoidCityTournamentId(db);
+      if (!avoidTournamentId) {
+        return {
+          success: false,
+          responseText: '⚠️ Turnamen Avoid City aktif tidak ditemukan.',
+        };
+      }
+
+      const contacts = await getAvoidCityTeamContacts(db, avoidTournamentId);
+      if (contacts.length === 0) {
+        return {
+          success: false,
+          responseText: '⚠️ Daftar nomor perwakilan tim belum tersedia.',
+        };
+      }
+
+      nomorCooldownByChat.set(ctx.message.chat_id, Date.now());
+      return {
+        success: true,
+        responseText: formatAvoidCityNomorMessage(contacts),
+      };
+    },
   });
 
   // !approve
