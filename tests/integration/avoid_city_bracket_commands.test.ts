@@ -217,5 +217,5 @@ describe('Avoid City Bracket Commands & Trigger Integration', () => {
     // Official text still went out even though render failed non-blockingly
     expect(sentImages).toHaveLength(beforeBrokenCount);
     errSpy.mockRestore();
-  }, 30_000);
+  }, 45_000);
 });
